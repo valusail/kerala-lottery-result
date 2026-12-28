@@ -1,11 +1,10 @@
 # Kerala Lottery Results — 前端 UI 开发规范（基于 Figma 设计稿整理）
 
 **用途**：开发时不再频繁读取 Figma，直接按本文档 + 附件实现；也可据此直接建 Expo 项目还原。
-**数据来源**：Figma `RjfahQTpUYjVirfXygD0NL` 节点 `22:174`（Kerala section，已确认 2026-12-28 12:45 UTC 后无变更）：
+**数据来源**：[Figma 设计稿](https://www.figma.com/design/RjfahQTpUYjVirfXygD0NL/Kerala-Lottery?node-id=22-174&m=dev)（Kerala section，节点 `22:174`，已确认 2026-12-28 12:45 UTC 后无变更）：
 
-- 完整 DSL 不进仓（约 4MB），需要精确色值/布局时用以下命令拉取到 `figma/section.dsl.json` 本地文件：
+- 需要精确色值/布局时，用 Figma REST 拉取完整 DSL（约 4MB，不进仓）：
   `curl -H "X-Figma-Token: <PAT>" "https://api.figma.com/v1/files/RjfahQTpUYjVirfXygD0NL/nodes?ids=22:174"`
-- 布局树转储脚本见 `~/Downloads/Kerala Lottery - v1.0/figma/layout-trees.txt`（本地留档，含色值/字号/圆角）
 
 > ⚠️ 本文档标注 `[待确认]` 的项对应《设计稿疑问清单.md》中的 A/B 级问题，实现时先按建议值做，对齐后替换。
 

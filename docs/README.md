@@ -9,7 +9,7 @@
 | [prototype-high-fi-v1.1.html](prototype-high-fi-v1.1.html)       | 高保真交互原型 V1.1（可直接浏览器打开）                                                  | 2026-12    |
 | [maintenance/README.md](maintenance/README.md)                   | 项目维护主文档（AGENTS/CLAUDE 入口要求先读）                                             | 随代码     |
 
-**设计稿**：Figma `RjfahQTpUYjVirfXygD0NL` → 节点 `22:174`（Kerala section）。确认 2026-12-28 无变更后，以 `ui-dev-spec.md` 为开发基准，不频繁读 Figma。
+**设计稿**：[Figma Kerala-Lottery](https://www.figma.com/design/RjfahQTpUYjVirfXygD0NL/Kerala-Lottery?node-id=22-174&m=dev)（节点 `22:174`）。确认 2026-12-28 无变更后，以 `ui-dev-spec.md` 为开发基准，不频繁读 Figma。
 
 ## 使用顺序建议
 
