@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Kerala Results",
+    "slug": "kerala-lottery-app",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "keralaresults",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.keralalotteryapp"
+    },
+    "android": {
+      "package": "com.example.keralalotteryapp",
+      "adaptiveIcon": { "backgroundColor": "#F56A32" },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": { "bundler": "metro", "output": "static" },
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": true }
+  }
+}

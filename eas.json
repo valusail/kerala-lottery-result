@@ -1,0 +1,31 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "test": {
+      "distribution": "internal",
+      "env": {
+        "APP_ENV": "test",
+        "EXPO_PUBLIC_APP_ENV": "test",
+        "EXPO_PUBLIC_ENABLE_VCONSOLE": "0",
+        "EXPO_PUBLIC_API_BASE_URL": "https://test-rt-gw.dream22.dev"
+      },
+      "android": { "env": { "EXPO_PUBLIC_PLATFORM": "android" } },
+      "ios": { "env": { "EXPO_PUBLIC_PLATFORM": "ios" } }
+    },
+    "pre": {
+      "distribution": "internal",
+      "env": { "APP_ENV": "pre", "EXPO_PUBLIC_APP_ENV": "pre", "EXPO_PUBLIC_ENABLE_VCONSOLE": "0" },
+      "android": { "env": { "EXPO_PUBLIC_PLATFORM": "android" } },
+      "ios": { "env": { "EXPO_PUBLIC_PLATFORM": "ios" } }
+    },
+    "prod": {
+      "autoIncrement": false,
+      "env": { "APP_ENV": "prod", "EXPO_PUBLIC_APP_ENV": "prod", "EXPO_PUBLIC_ENABLE_VCONSOLE": "0" },
+      "android": { "env": { "EXPO_PUBLIC_PLATFORM": "android" } },
+      "ios": { "env": { "EXPO_PUBLIC_PLATFORM": "ios" } }
+    }
+  }
+}

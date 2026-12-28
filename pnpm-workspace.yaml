@@ -1,0 +1,5 @@
+minimumReleaseAgeExclude:
+  - prettier@3.10.1
+
+patchedDependencies:
+  react-native-vconsole@0.8.2: patches/react-native-vconsole@0.8.2.patch

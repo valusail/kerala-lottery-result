@@ -1,0 +1,1050 @@
+diff --git a/lib/module/VConsole.js b/lib/module/VConsole.js
+index 7b217e000238f08636ee19f2e55d60ce61b1b627..05da531a14bb4dd0be32931f68f45dc8bc1ef26c 100644
+--- a/lib/module/VConsole.js
++++ b/lib/module/VConsole.js
+@@ -1,10 +1,11 @@
+ "use strict";
+ 
+ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+-import { Animated, Clipboard, Dimensions, FlatList, Image, InteractionManager, Keyboard, NativeModules, PanResponder, Platform, Pressable, Switch, TextInput, StatusBar, StyleSheet, Text, ToastAndroid, View, ScrollView, ActivityIndicator, TouchableOpacity } from 'react-native';
++import { Animated, AppState, Clipboard, Dimensions, FlatList, Image, Keyboard, NativeModules, PanResponder, Platform, Pressable, Switch, TextInput, StatusBar, StyleSheet, Text, ToastAndroid, View, ScrollView, ActivityIndicator, TouchableOpacity } from 'react-native';
+ import { clearLogEntries, getLogEntries, installConsoleProxy, subscribeLogEntries, uninstallConsoleProxy } from "./core/consoleProxy.js";
+ import { clearNetworkEntries, getNetworkEntries, installXhrProxy, subscribeNetworkEntries, uninstallXhrProxy } from "./core/xhrProxy.js";
+ import { buildNativeNetworkConfig, createEmptyDnsRule, createEmptyHeaderRule } from "./networkConfig.js";
++import { clearCrashRecords, getCrashRecords, subscribeCrashRecords } from "./crashProvider.js";
+ import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+ const BUTTON_WIDTH = 88;
+ const BUTTON_HEIGHT = 36;
+@@ -13,7 +14,7 @@ const PANEL_ANIMATION_DURATION_MS = 220;
+ const PANEL_MASK_MAX_OPACITY = 0.25;
+ const EMPTY_EXCLUDE = {};
+ const LOG_SUB_TABS = ['All', 'log', 'info', 'warn', 'error'];
+-const ROOT_TABS = ['Log', 'Network', 'System', 'App', 'Setting'];
++const ROOT_TABS = ['Log', 'Network', 'System', 'App', 'Setting', 'Crash'];
+ const NETWORK_DURATION_WARN_THRESHOLD_MS = 1000;
+ const NETWORK_DURATION_SEVERE_THRESHOLD_MS = 3000;
+ const AUTO_SCROLL_BOTTOM_THRESHOLD = 24;
+@@ -307,6 +308,55 @@ function retryNetworkRequest(item) {
+     console.error('[vConsole] Retry request failed', error);
+   });
+ }
++/** Crash tab 单条崩溃记录:kind/message 头部 + 可折叠 stack,Copy 复制整条 */
++const CrashListItem = /*#__PURE__*/memo(function CrashListItem({
++  item
++}) {
++  const [showStack, setShowStack] = useState(false);
++  const copyText = `${item.ts} [${item.kind}] ${item.name}: ${item.message}${item.stack ? `\n${item.stack}` : ''}`;
++  return /*#__PURE__*/_jsxs(View, {
++    style: [styles.listItem, {
++      backgroundColor: '#FFF5F5'
++    }],
++    children: [/*#__PURE__*/_jsxs(View, {
++      style: styles.listItemMain,
++      children: [/*#__PURE__*/_jsxs(Text, {
++        style: [styles.logLevelText, {
++          color: '#C0392B'
++        }],
++        children: ["[", item.kind.toUpperCase(), "]", /*#__PURE__*/_jsx(Text, {
++          style: styles.logTimeText,
++          children: [' ', item.ts.slice(5, 16).replace('T', ' ')]
++        })]
++      }), /*#__PURE__*/_jsx(Text, {
++        style: styles.crashMessage,
++        numberOfLines: 4,
++        children: item.name + ': ' + item.message
++      }), item.stack ? /*#__PURE__*/_jsxs(Pressable, {
++        style: styles.crashStackToggle,
++        onPress: () => setShowStack(prev => !prev),
++        children: [/*#__PURE__*/_jsx(Text, {
++          style: styles.crashStackToggleText,
++          children: showStack ? 'Hide stack' : `Stack (${item.stack.length})`
++        })]
++      }, null) : null, showStack && item.stack ? /*#__PURE__*/_jsx(ScrollView, {
++        style: styles.crashStackWrap,
++        nestedScrollEnabled: true,
++        children: /*#__PURE__*/_jsx(Text, {
++          style: styles.crashStackText,
++          children: item.stack
++        })
++      }) : null]
++    }), /*#__PURE__*/_jsx(Pressable, {
++      style: styles.copyButton,
++      onPress: () => copyToClipboardWithFeedback(copyText),
++      children: /*#__PURE__*/_jsx(Text, {
++        style: styles.copyButtonText,
++        children: "Copy"
++      })
++    })]
++  });
++});
+ const LogListItem = /*#__PURE__*/memo(function LogListItem({
+   item
+ }) {
+@@ -520,6 +570,10 @@ function Container(props) {
+     width,
+     height
+   } = Dimensions.get('window');
++  // edge-to-edge(Android)下原生窗口延伸到物理屏底;根/遮罩/贴底容器用屏幕高度,让面板内容自带的
++  // 底部 padding(42pt) 充当导航条避让,避免外层又按 window 高度避让一次 56 造成"避让两遍"
++  // (iOS 保持 window 高度,避免面板延伸到 home indicator 区)
++  const screenHeight = Platform.OS === 'android' ? Dimensions.get('screen').height : height;
+   const floatingButtonWidth = getPositiveNumber(style?.width, BUTTON_WIDTH);
+   const floatingButtonHeight = getPositiveNumber(style?.height, BUTTON_HEIGHT);
+   const topInset = Platform.select({
+@@ -559,6 +613,7 @@ function Container(props) {
+   const [keyboardHeight, setKeyboardHeight] = useState(0);
+   const [systemInfo, setSystemInfo] = useState(null);
+   const [appInfo, setAppInfo] = useState(null);
++  const [crashRecords, setCrashRecords] = useState([]);
+   const [dnsEnabled, setDnsEnabled] = useState(() => network?.customDNS?.enabled === true);
+   const [headerEnabled, setHeaderEnabled] = useState(() => network?.customHeaders?.enabled === true);
+   const [dnsRules, setDnsRules] = useState(() => createInitialDnsRules(network?.customDNS));
+@@ -644,11 +699,14 @@ function Container(props) {
+     });
+     const unsubscribeLog = subscribeLogEntries(setLogEntries);
+     const unsubscribeNetwork = subscribeNetworkEntries(setNetworkEntries);
++    const unsubscribeCrash = subscribeCrashRecords(setCrashRecords);
+     setLogEntries(getLogEntries());
+     setNetworkEntries(getNetworkEntries());
++    setCrashRecords(getCrashRecords());
+     return () => {
+       unsubscribeLog();
+       unsubscribeNetwork();
++      unsubscribeCrash();
+       uninstallConsoleProxy();
+       uninstallXhrProxy();
+     };
+@@ -679,17 +737,29 @@ function Container(props) {
+     }
+   }, [activeTab, appInfo, nativeModule, panelVisible, systemInfo]);
+   useEffect(() => {
++    const maxHeight = Dimensions.get('window').height;
+     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+     const showSubscription = Keyboard.addListener(showEvent, event => {
+-      setKeyboardHeight(event.endCoordinates?.height ?? 0);
++      // clamp 到屏幕高度,防异常坐标;Android 上 keyboardDidHide 可能丢失,靠下两行兜底:
++      // 1) Android 的 didShow 在键盘收起时也会触发(height≈0),<10 视为收起;2) AppState active 时清零
++      const h = event.endCoordinates?.height ?? 0;
++      setKeyboardHeight(h < 10 ? 0 : Math.min(h, maxHeight));
+     });
+     const hideSubscription = Keyboard.addListener(hideEvent, () => {
+       setKeyboardHeight(0);
+     });
++    // Android: 点蒙层收起键盘等路径 keyboardDidHide 常不触发,keyboardHeight 卡住会把面板顶到上半屏;
++    // App 重新聚焦时兜底清零(键盘若实际仍可见,下次 didShow 会带正确高度回来)
++    const appStateSubscription = AppState.addEventListener('change', state => {
++      if (state === 'active') {
++        setKeyboardHeight(0);
++      }
++    });
+     return () => {
+       showSubscription.remove();
+       hideSubscription.remove();
++      appStateSubscription.remove();
+     };
+   }, []);
+   useEffect(() => {
+@@ -713,6 +783,8 @@ function Container(props) {
+   const openPanel = useCallback(() => {
+     panelContentTaskRef.current?.cancel();
+     panelContentTaskRef.current = null;
++    // 开板时强制清零,防 Android 键盘事件丢失导致 keyboardHeight 残留把面板顶到上半屏
++    setKeyboardHeight(0);
+     setPanelVisible(true);
+     setPanelContentReady(false);
+     panelTranslateY.setValue(panelHeight);
+@@ -731,15 +803,20 @@ function Container(props) {
+       if (!finished) {
+         return;
+       }
+-      panelContentTaskRef.current = InteractionManager.runAfterInteractions(() => {
++      // RN 0.88+ 已移除 InteractionManager,用 setTimeout 近似"空闲后执行",保留 cancel 语义
++      const panelContentTask = setTimeout(() => {
+         setPanelContentReady(true);
+         panelContentTaskRef.current = null;
+-      });
++      }, 0);
++      panelContentTaskRef.current = { cancel: () => clearTimeout(panelContentTask) };
+     });
+   }, [maskOpacity, panelHeight, panelTranslateY]);
+   const closePanel = () => {
+     panelContentTaskRef.current?.cancel();
+     panelContentTaskRef.current = null;
++    // 关板时同步收起键盘并清零,防键盘事件丢失残留
++    Keyboard.dismiss();
++    setKeyboardHeight(0);
+     Animated.parallel([Animated.timing(panelTranslateY, {
+       toValue: panelHeight,
+       duration: PANEL_ANIMATION_DURATION_MS,
+@@ -951,6 +1028,13 @@ function Container(props) {
+       item: item
+     });
+   };
++  const renderCrashItem = ({
++    item
++  }) => {
++    return /*#__PURE__*/_jsx(CrashListItem, {
++      item: item
++    });
++  };
+   const updateDnsRule = useCallback((index, field, value) => {
+     setDnsRules(prev => prev.map((rule, currentIndex) => currentIndex === index ? {
+       ...rule,
+@@ -1208,9 +1292,37 @@ function Container(props) {
+       children: renderActionButton('Hide', closePanel)
+     })]
+   });
++  const renderCrashPanel = visible => /*#__PURE__*/_jsxs(View, {
++    style: [styles.contentArea, visible ? {} : styles.hidden],
++    children: [crashRecords.length === 0 ? /*#__PURE__*/_jsx(View, {
++      style: styles.crashEmpty,
++      children: /*#__PURE__*/_jsx(Text, {
++        style: styles.crashEmptyText,
++        children: "No crash records"
++      })
++    }) : /*#__PURE__*/_jsx(View, {
++      style: styles.logListsWrap,
++      children: /*#__PURE__*/_jsx(FlatList, {
++        data: crashRecords,
++        keyExtractor: item => `crash-${item.ts}-${item.kind}-${item.message}`,
++        renderItem: renderCrashItem,
++        ItemSeparatorComponent: ListSeparator
++      })
++    }), /*#__PURE__*/_jsxs(View, {
++      style: styles.actionsRow,
++      children: [renderActionButton('Clear', () => {
++        clearCrashRecords();
++      }), renderActionButton('Hide', closePanel)]
++    })]
++  });
+   return /*#__PURE__*/_jsxs(View, {
+     pointerEvents: "box-none",
+-    style: StyleSheet.absoluteFill,
++    // 根节点钉死屏幕尺寸(非 window):absoluteFill 高度依赖原生父容器,父级塌缩时面板贴底链(flex-end)失效;
++    // 且 edge-to-edge 下用 screen 高度让面板贴到物理屏底
++    style: [StyleSheet.absoluteFill, {
++      width,
++      height: screenHeight
++    }],
+     children: [!panelVisible ? /*#__PURE__*/_jsx(Animated.View, {
+       style: [styles.floatingButtonWrap, {
+         transform: dragPosition.getTranslateTransform()
+@@ -1234,13 +1346,24 @@ function Container(props) {
+         })
+       })
+     }) : null, panelVisible ? /*#__PURE__*/_jsxs(View, {
+-      style: styles.overlayWrap,
++      // 显式钉死屏幕宽高:absoluteFillObject 在父级塌缩/新架构下可能取到内容高度(576),
++      // flex-end 失去下压空间导致面板顶在 y=0;screenHeight 让面板贴到物理屏底
++      style: [styles.overlayWrap, {
++        width,
++        height: screenHeight
++      }],
+       children: [/*#__PURE__*/_jsx(Animated.View, {
++        // absoluteFill 的四边推导在这套渲染链上不可靠(mask 实测 height=0),显式钉死屏幕宽高
+         style: [styles.mask, {
++          width,
++          height: screenHeight,
+           opacity: maskOpacity
+         }],
+         children: /*#__PURE__*/_jsx(Pressable, {
+-          style: StyleSheet.absoluteFill,
++          style: [StyleSheet.absoluteFill, {
++            width,
++            height: screenHeight
++          }],
+           onPress: closePanel
+         })
+       }), /*#__PURE__*/_jsxs(Animated.View, {
+@@ -1253,9 +1376,14 @@ function Container(props) {
+         }],
+         children: [/*#__PURE__*/_jsx(View, {
+           style: styles.topTabRow,
+-          children: ROOT_TABS.map(renderRootTab)
++          children: /*#__PURE__*/_jsx(ScrollView, {
++            horizontal: true,
++            showsHorizontalScrollIndicator: false,
++            contentContainerStyle: styles.topTabRowContent,
++            children: ROOT_TABS.map(renderRootTab)
++          })
+         }), panelContentReady ? /*#__PURE__*/_jsxs(_Fragment, {
+-          children: [renderLogPanel(activeTab === 'Log'), renderNetworkPanel(activeTab === 'Network'), renderSystemPanel(activeTab === 'System'), renderSettingPanel(activeTab === 'Setting'), renderAppPanel(activeTab === 'App')]
++          children: [renderLogPanel(activeTab === 'Log'), renderNetworkPanel(activeTab === 'Network'), renderSystemPanel(activeTab === 'System'), renderSettingPanel(activeTab === 'Setting'), renderAppPanel(activeTab === 'App'), renderCrashPanel(activeTab === 'Crash')]
+         }) : /*#__PURE__*/_jsx(View, {
+           style: styles.loadingContainer,
+           children: /*#__PURE__*/_jsx(ActivityIndicator, {})
+@@ -1319,12 +1447,19 @@ const styles = StyleSheet.create({
+     justifyContent: 'center',
+     alignItems: 'center'
+   },
++  // 横向滚动版:钉死行高并垂直居中按钮 —— 横向 ScrollView 在 flex 布局里会被拉到
++  // 外层 View 钉死行高(横向 ScrollView 自身 height 在 Android 侧不生效,见 JSX 处注释),
++  // 内容行纵向居中,按钮 36pt 高浮在 48pt 行内居中。
+   topTabRow: {
+-    flexDirection: 'row',
++    height: 48,
+     borderBottomWidth: StyleSheet.hairlineWidth,
+-    borderBottomColor: '#D9D9D9',
+-    paddingHorizontal: 8,
+-    paddingVertical: 8
++    borderBottomColor: '#D9D9D9'
++  },
++  topTabRowContent: {
++    height: 48,
++    flexDirection: 'row',
++    alignItems: 'center',
++    paddingHorizontal: 8
+   },
+   topTabButton: {
+     paddingHorizontal: 12,
+@@ -1419,6 +1554,49 @@ const styles = StyleSheet.create({
+     fontSize: 11,
+     color: '#333333'
+   },
++  crashMessage: {
++    fontSize: 12,
++    color: '#111111',
++    marginTop: 2,
++    lineHeight: 16
++  },
++  crashStackToggle: {
++    marginTop: 6,
++    paddingHorizontal: 8,
++    paddingVertical: 3,
++    alignSelf: 'flex-start',
++    borderWidth: StyleSheet.hairlineWidth,
++    borderColor: '#E0A0A0',
++    borderRadius: 6
++  },
++  crashStackToggleText: {
++    fontSize: 11,
++    color: '#C0392B'
++  },
++  crashStackWrap: {
++    marginTop: 6,
++    maxHeight: 180,
++    borderWidth: StyleSheet.hairlineWidth,
++    borderColor: '#EAEAEA',
++    borderRadius: 6,
++    backgroundColor: '#FCFCFC'
++  },
++  crashStackText: {
++    fontSize: 10,
++    color: '#666666',
++    fontFamily: 'monospace',
++    padding: 6,
++    lineHeight: 13
++  },
++  crashEmpty: {
++    flex: 1,
++    justifyContent: 'center',
++    alignItems: 'center'
++  },
++  crashEmptyText: {
++    fontSize: 13,
++    color: '#888888'
++  },
+   retryButton: {
+     position: 'absolute',
+     right: 8,
+diff --git a/lib/module/crashProvider.js b/lib/module/crashProvider.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c21721b6ff1eef236fa21baebf19789483ceea42
+--- /dev/null
++++ b/lib/module/crashProvider.js
+@@ -0,0 +1,52 @@
++"use strict";
++
++let provider = null;
++const listeners = new Set();
++
++function registerCrashProvider(next) {
++  provider = next;
++  const unsubscribe = next.subscribe?.(records => {
++    listeners.forEach(listener => listener(records));
++  });
++  return () => {
++    if (provider === next) {
++      provider = null;
++    }
++    if (unsubscribe) {
++      unsubscribe();
++    }
++  };
++}
++
++function getCrashRecords() {
++  if (!provider) {
++    return [];
++  }
++  try {
++    return provider.getRecords();
++  } catch {
++    return [];
++  }
++}
++
++/** 面板 Clear 按钮入口:下发到宿主 provider 的 clear() 清记录(宿主应同时清内存与持久化)。 */
++function clearCrashRecords() {
++  provider?.clear?.();
++}
++
++function notifyCrashRecordsChanged() {
++  const records = getCrashRecords();
++  listeners.forEach(listener => listener(records));
++}
++
++function subscribeCrashRecords(listener) {
++  listeners.add(listener);
++  listener(getCrashRecords());
++
++  return () => {
++    listeners.delete(listener);
++  };
++}
++
++export { clearCrashRecords, getCrashRecords, notifyCrashRecordsChanged, registerCrashProvider, subscribeCrashRecords };
++//# sourceMappingURL=crashProvider.js.map
+diff --git a/lib/module/index.js b/lib/module/index.js
+index 5a6429f08953ae329beb8df0fb0b5f9fb0c79d82..8637f64882f3d77659f35714aa310c22d416629e 100644
+--- a/lib/module/index.js
++++ b/lib/module/index.js
+@@ -2,6 +2,7 @@
+ 
+ import { NativeModules, Platform } from 'react-native';
+ import { VConsole } from "./VConsole.js";
++import { clearCrashRecords, getCrashRecords, notifyCrashRecordsChanged, registerCrashProvider, subscribeCrashRecords } from "./crashProvider.js";
+ const LINKING_ERROR = `The package 'react-native-vconsole' doesn't seem to be linked. Make sure: \n\n` + Platform.select({
+   ios: "- You have run 'pod install'\n",
+   default: ''
+@@ -18,4 +19,5 @@ export function getAppInfo() {
+   return Vconsole.getAppInfo();
+ }
+ export { VConsole };
++export { clearCrashRecords, getCrashRecords, notifyCrashRecordsChanged, registerCrashProvider, subscribeCrashRecords };
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
+diff --git a/lib/typescript/src/crashProvider.d.ts b/lib/typescript/src/crashProvider.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b80f7e9bfa5487fa11fe9ec0ff749e086107af0
+--- /dev/null
++++ b/lib/typescript/src/crashProvider.d.ts
+@@ -0,0 +1,7 @@
++import type { CrashProvider, CrashRecord } from './types';
++export declare function registerCrashProvider(next: CrashProvider): () => void;
++export declare function getCrashRecords(): CrashRecord[];
++export declare function notifyCrashRecordsChanged(): void;
++export declare function subscribeCrashRecords(listener: (records: CrashRecord[]) => void): () => void;
++export declare function clearCrashRecords(): void;
++//# sourceMappingURL=crashProvider.d.ts.map
+diff --git a/lib/typescript/src/index.d.ts b/lib/typescript/src/index.d.ts
+index b805bdf2e206460bb8bfc95d91c221d4465ca89f..69e8d2fe4bb62617b5474a8daa4d2b4da51d10a6 100644
+--- a/lib/typescript/src/index.d.ts
++++ b/lib/typescript/src/index.d.ts
+@@ -1,9 +1,10 @@
+ import { VConsole } from './VConsole';
+-import type { AppInfo, SystemInfo } from './types';
++import type { AppInfo, SystemInfo, CrashRecord, CrashProvider } from './types';
+ import type { VConsoleFloatingButtonStyle, VConsoleProps } from './VConsole';
+ import type { VConsoleCustomDNSConfig, VConsoleCustomHeadersConfig, VConsoleDNSRule, VConsoleForwardProxyConfig, VConsoleHeaderRule, VConsoleNetworkConfig } from './networkConfig';
+ export declare function getSystemInfo(): Promise<SystemInfo>;
+ export declare function getAppInfo(): Promise<AppInfo>;
+ export { VConsole };
+-export type { AppInfo, SystemInfo, VConsoleCustomDNSConfig, VConsoleCustomHeadersConfig, VConsoleDNSRule, VConsoleFloatingButtonStyle, VConsoleForwardProxyConfig, VConsoleHeaderRule, VConsoleNetworkConfig, VConsoleProps, };
++export { clearCrashRecords, getCrashRecords, notifyCrashRecordsChanged, registerCrashProvider, subscribeCrashRecords } from './crashProvider';
++export type { AppInfo, SystemInfo, CrashRecord, CrashProvider, VConsoleCustomDNSConfig, VConsoleCustomHeadersConfig, VConsoleDNSRule, VConsoleFloatingButtonStyle, VConsoleForwardProxyConfig, VConsoleHeaderRule, VConsoleNetworkConfig, VConsoleProps, };
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
+index 52c65b2f928c02884fb2f119629c4d283a3ddd2a..901b3a1533a78ef9c2e85c5ba4553836bf73b184 100644
+--- a/lib/typescript/src/types.d.ts
++++ b/lib/typescript/src/types.d.ts
+@@ -1,4 +1,4 @@
+-export type VConsoleTab = 'Log' | 'Network' | 'System' | 'Setting' | 'App';
++export type VConsoleTab = 'Log' | 'Network' | 'System' | 'Setting' | 'App' | 'Crash';
+ export type LogLevel = 'log' | 'info' | 'warn' | 'error';
+ export type LogFilterTab = 'All' | LogLevel;
+ export interface LogEntry {
+@@ -38,4 +38,22 @@ export interface AppInfo {
+     appVersion: string;
+     buildNumber: string;
+ }
++/** 宿主注册到 Crash tab 的单条崩溃记录(字段由宿主 crash-guard 提供,包内只读展示) */
++export interface CrashRecord {
++    ts: string;
++    kind: string;
++    name: string;
++    message: string;
++    stack?: string;
++    version: string;
++    platform: string;
++}
++/** 宿主提供当前会话 + 历史崩溃记录的接口(由 crash-guard 等通过 registerCrashProvider 注入) */
++export interface CrashProvider {
++    getRecords: () => CrashRecord[];
++    /** 可选:订阅记录变化,返回退订函数 */
++    subscribe?: (listener: (records: CrashRecord[]) => void) => () => void;
++    /** 可选:清空记录(面板 Clear 按钮经 clearCrashRecords 下发),宿主应同时清内存与持久化 */
++    clear?: () => void;
++}
+ //# sourceMappingURL=types.d.ts.map
+\ No newline at end of file
+diff --git a/react-native.config.js b/react-native.config.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b47d670acd408222fef7e7913534f6f55fd504f
+--- /dev/null
++++ b/react-native.config.js
+@@ -0,0 +1,12 @@
++// 补 autolink 识别: 本包发布文件里缺此文件, Expo autolinking 探测不到 android/ios 目录,
++// 原生模块不会编译进 app(dex 无 VconsoleModule), JS 侧 NativeModules.Vconsole 为 undefined 导致闪退
++const config = {
++  android: {
++    projectCodeDirectory: 'android',
++  },
++  ios: {
++    podspecPath: 'Vconsole.podspec',
++  },
++};
++
++module.exports = config;
+diff --git a/src/VConsole.tsx b/src/VConsole.tsx
+index fd785f4189c2aca8b36b3b158fdfc40c219263db..34fcfe0e627727761100e08fd6a6aa7e0270b89a 100644
+--- a/src/VConsole.tsx
++++ b/src/VConsole.tsx
+@@ -1,11 +1,11 @@
+ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import {
+   Animated,
++  AppState,
+   Clipboard,
+   Dimensions,
+   FlatList,
+   Image,
+-  InteractionManager,
+   Keyboard,
+   NativeModules,
+   PanResponder,
+@@ -52,12 +52,18 @@ import {
+ } from './networkConfig';
+ import type {
+   AppInfo,
++  CrashRecord,
+   LogEntry,
+   LogFilterTab,
+   NetworkEntry,
+   SystemInfo,
+   VConsoleTab,
+ } from './types';
++import {
++  clearCrashRecords,
++  getCrashRecords,
++  subscribeCrashRecords,
++} from './crashProvider';
+ 
+ const BUTTON_WIDTH = 88;
+ const BUTTON_HEIGHT = 36;
+@@ -66,7 +72,7 @@ const PANEL_ANIMATION_DURATION_MS = 220;
+ const PANEL_MASK_MAX_OPACITY = 0.25;
+ const EMPTY_EXCLUDE: VConsoleExclude = {};
+ const LOG_SUB_TABS: LogFilterTab[] = ['All', 'log', 'info', 'warn', 'error'];
+-const ROOT_TABS: VConsoleTab[] = ['Log', 'Network', 'System', 'App', 'Setting'];
++const ROOT_TABS: VConsoleTab[] = ['Log', 'Network', 'System', 'App', 'Setting', 'Crash'];
+ const NETWORK_DURATION_WARN_THRESHOLD_MS = 1000;
+ const NETWORK_DURATION_SEVERE_THRESHOLD_MS = 3000;
+ const AUTO_SCROLL_BOTTOM_THRESHOLD = 24;
+@@ -447,6 +453,50 @@ function retryNetworkRequest(item: NetworkEntry) {
+   });
+ }
+ 
++/** Crash tab 单条崩溃记录:kind/message 头部 + 可折叠 stack,Copy 复制整条 */
++const CrashListItem = memo(function CrashListItem({ item }: { item: CrashRecord }) {
++  const [showStack, setShowStack] = useState(false);
++  const copyText = `${item.ts} [${item.kind}] ${item.name}: ${item.message}${item.stack ? `\n${item.stack}` : ''}`;
++
++  return (
++    <View style={[styles.listItem, { backgroundColor: '#FFF5F5' }]}>
++      <View style={styles.listItemMain}>
++        <Text style={[styles.logLevelText, { color: '#C0392B' }]}>
++          [{item.kind.toUpperCase()}]
++          <Text style={styles.logTimeText}>
++            {' '}
++            {item.ts.slice(5, 16).replace('T', ' ')}
++          </Text>
++        </Text>
++        <Text style={styles.crashMessage} numberOfLines={4}>
++          {item.name}: {item.message}
++        </Text>
++        {item.stack ? (
++          <Pressable
++            style={styles.crashStackToggle}
++            onPress={() => setShowStack((prev) => !prev)}
++          >
++            <Text style={styles.crashStackToggleText}>
++              {showStack ? 'Hide stack' : `Stack (${item.stack.length})`}
++            </Text>
++          </Pressable>
++        ) : null}
++        {showStack && item.stack ? (
++          <ScrollView style={styles.crashStackWrap} nestedScrollEnabled>
++            <Text style={styles.crashStackText}>{item.stack}</Text>
++          </ScrollView>
++        ) : null}
++      </View>
++      <Pressable
++        style={styles.copyButton}
++        onPress={() => copyToClipboardWithFeedback(copyText)}
++      >
++        <Text style={styles.copyButtonText}>Copy</Text>
++      </Pressable>
++    </View>
++  );
++});
++
+ const LogListItem = memo(function LogListItem({ item }: { item: LogEntry }) {
+   const [expandedMap, setExpandedMap] = useState<ExpandedMap>({});
+   const levelTheme = LOG_THEME[item.level];
+@@ -654,6 +704,10 @@ function Container(props: VConsoleProps) {
+   const autoFollowEnabled = autoFollow === true;
+   const nativeModule = NativeModules.Vconsole as NativeModuleShape | undefined;
+   const { width, height } = Dimensions.get('window');
++  // edge-to-edge(Android)下原生窗口延伸到物理屏底;根/遮罩/贴底容器用屏幕高度,让面板内容自带的
++  // 底部 padding(42pt) 充当导航条避让,避免外层又按 window 高度避让一次 56 造成"避让两遍"
++  // (iOS 保持 window 高度,避免面板延伸到 home indicator 区)
++  const screenHeight = Platform.OS === 'android' ? Dimensions.get('screen').height : height;
+   const floatingButtonWidth = getPositiveNumber(style?.width, BUTTON_WIDTH);
+   const floatingButtonHeight = getPositiveNumber(style?.height, BUTTON_HEIGHT);
+ 
+@@ -698,6 +752,7 @@ function Container(props: VConsoleProps) {
+   const [keyboardHeight, setKeyboardHeight] = useState(0);
+   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
+   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
++  const [crashRecords, setCrashRecords] = useState<CrashRecord[]>([]);
+   const [dnsEnabled, setDnsEnabled] = useState(
+     () => network?.customDNS?.enabled === true
+   );
+@@ -817,12 +872,15 @@ function Container(props: VConsoleProps) {
+ 
+     const unsubscribeLog = subscribeLogEntries(setLogEntries);
+     const unsubscribeNetwork = subscribeNetworkEntries(setNetworkEntries);
++    const unsubscribeCrash = subscribeCrashRecords(setCrashRecords);
+     setLogEntries(getLogEntries());
+     setNetworkEntries(getNetworkEntries());
++    setCrashRecords(getCrashRecords());
+ 
+     return () => {
+       unsubscribeLog();
+       unsubscribeNetwork();
++      unsubscribeCrash();
+       uninstallConsoleProxy();
+       uninstallXhrProxy();
+     };
+@@ -862,21 +920,34 @@ function Container(props: VConsoleProps) {
+   }, [activeTab, appInfo, nativeModule, panelVisible, systemInfo]);
+ 
+   useEffect(() => {
++    const maxHeight = Dimensions.get('window').height;
+     const showEvent =
+       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+     const hideEvent =
+       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+ 
+     const showSubscription = Keyboard.addListener(showEvent, (event) => {
+-      setKeyboardHeight(event.endCoordinates?.height ?? 0);
++      // clamp 到屏幕高度,防异常坐标;Android 上 keyboardDidHide 可能丢失,靠下两行兜底:
++      // 1) Android 的 didShow 在键盘收起时也会触发(height≈0),<10 视为收起;2) AppState active 时清零
++      const h = event.endCoordinates?.height ?? 0;
++      setKeyboardHeight(h < 10 ? 0 : Math.min(h, maxHeight));
+     });
+     const hideSubscription = Keyboard.addListener(hideEvent, () => {
+       setKeyboardHeight(0);
+     });
+ 
++    // Android: 点蒙层收起键盘等路径 keyboardDidHide 常不触发,keyboardHeight 卡住会把面板顶到上半屏;
++    // App 重新聚焦时兜底清零(键盘若实际仍可见,下次 didShow 会带正确高度回来)
++    const appStateSubscription = AppState.addEventListener('change', (state) => {
++      if (state === 'active') {
++        setKeyboardHeight(0);
++      }
++    });
++
+     return () => {
+       showSubscription.remove();
+       hideSubscription.remove();
++      appStateSubscription.remove();
+     };
+   }, []);
+ 
+@@ -904,6 +975,8 @@ function Container(props: VConsoleProps) {
+   const openPanel = useCallback(() => {
+     panelContentTaskRef.current?.cancel();
+     panelContentTaskRef.current = null;
++    // 开板时强制清零,防 Android 键盘事件丢失导致 keyboardHeight 残留把面板顶到上半屏
++    setKeyboardHeight(0);
+     setPanelVisible(true);
+     setPanelContentReady(false);
+     panelTranslateY.setValue(panelHeight);
+@@ -923,18 +996,21 @@ function Container(props: VConsoleProps) {
+       if (!finished) {
+         return;
+       }
+-      panelContentTaskRef.current = InteractionManager.runAfterInteractions(
+-        () => {
+-          setPanelContentReady(true);
+-          panelContentTaskRef.current = null;
+-        }
+-      );
++      // RN 0.88+ 已移除 InteractionManager,用 setTimeout 近似"空闲后执行",保留 cancel 语义
++      const panelContentTask = setTimeout(() => {
++        setPanelContentReady(true);
++        panelContentTaskRef.current = null;
++      }, 0);
++      panelContentTaskRef.current = { cancel: () => clearTimeout(panelContentTask) };
+     });
+   }, [maskOpacity, panelHeight, panelTranslateY]);
+ 
+   const closePanel = () => {
+     panelContentTaskRef.current?.cancel();
+     panelContentTaskRef.current = null;
++    // 关板时同步收起键盘并清零,防键盘事件丢失残留
++    Keyboard.dismiss();
++    setKeyboardHeight(0);
+     Animated.parallel([
+       Animated.timing(panelTranslateY, {
+         toValue: panelHeight,
+@@ -1208,6 +1284,12 @@ function Container(props: VConsoleProps) {
+     return <NetworkListItem item={item} />;
+   };
+ 
++  const renderCrashItem: FlatListProps<CrashRecord>['renderItem'] = ({
++    item,
++  }) => {
++    return <CrashListItem item={item} />;
++  };
++
+   const updateDnsRule = useCallback(
+     (index: number, field: keyof VConsoleDNSRule, value: string) => {
+       setDnsRules((prev) =>
+@@ -1323,6 +1405,7 @@ function Container(props: VConsoleProps) {
+     <View style={[styles.contentArea, visible ? {} : styles.hidden]}>
+       <FlatList
+         ref={networkListRef}
++
+         data={filteredNetworkEntries}
+         keyExtractor={(item) => `network-${item.id}`}
+         renderItem={renderNetworkItem}
+@@ -1532,8 +1615,39 @@ function Container(props: VConsoleProps) {
+     </View>
+   );
+ 
++  // 宿主(crash-guard)注入的崩溃记录;未注入/无记录时空态
++  const renderCrashPanel = (visible: boolean) => (
++    <View style={[styles.contentArea, visible ? {} : styles.hidden]}>
++      {crashRecords.length === 0 ? (
++        <View style={styles.crashEmpty}>
++          <Text style={styles.crashEmptyText}>No crash records</Text>
++        </View>
++      ) : (
++        <View style={styles.logListsWrap}>
++          <FlatList
++            data={crashRecords}
++            keyExtractor={(item) => `crash-${item.ts}-${item.kind}-${item.message}`}
++            renderItem={renderCrashItem}
++            ItemSeparatorComponent={ListSeparator}
++          />
++        </View>
++      )}
++      <View style={styles.actionsRow}>
++        {renderActionButton('Clear', () => {
++          clearCrashRecords();
++        })}
++        {renderActionButton('Hide', closePanel)}
++      </View>
++    </View>
++  );
++
+   return (
+-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
++    <View
++      pointerEvents="box-none"
++      // 根节点钉死屏幕尺寸(非 window):absoluteFill 高度依赖原生父容器,父级塌缩时面板贴底链(flex-end)失效;
++      // 且 edge-to-edge 下用 screen 高度让面板贴到物理屏底
++      style={[StyleSheet.absoluteFill, { width, height: screenHeight }]}
++    >
+       {!panelVisible ? (
+         <Animated.View
+           style={[
+@@ -1567,9 +1681,32 @@ function Container(props: VConsoleProps) {
+       ) : null}
+ 
+       {panelVisible ? (
+-        <View style={styles.overlayWrap}>
+-          <Animated.View style={[styles.mask, { opacity: maskOpacity }]}>
+-            <Pressable style={StyleSheet.absoluteFill} onPress={closePanel} />
++        <View
++          // 显式钉死屏幕宽高:absoluteFillObject 在新架构渲染链上可能取到内容高度(576),
++          // flex-end 失去下压空间导致面板顶在 y=0;screenHeight 让面板贴到物理屏底
++          style={[styles.overlayWrap, { width, height: screenHeight }]}
++        >
++          <Animated.View
++            // absoluteFill 的四边推导在这套渲染链上不可靠(mask 实测 height=0),显式钉死屏幕宽高
++            style={[
++              styles.mask,
++              {
++                width,
++                height: screenHeight,
++                opacity: maskOpacity,
++              },
++            ]}
++          >
++            <Pressable
++              style={[
++                StyleSheet.absoluteFill,
++                {
++                  width,
++                  height: screenHeight,
++                },
++              ]}
++              onPress={closePanel}
++            />
+           </Animated.View>
+           <Animated.View
+             style={[
+@@ -1581,7 +1718,18 @@ function Container(props: VConsoleProps) {
+               },
+             ]}
+           >
+-            <View style={styles.topTabRow}>{ROOT_TABS.map(renderRootTab)}</View>
++            {/* 横向滚动:窄屏/tab 增多时不被面板宽度截断遮挡,可滑到看不见的 tab。
++                高度必须钉在外层 View 上:实测(模拟器 uiautomator dump)横向 ScrollView 自身的
++                height 在 Android 侧不生效,会被拉到面板全高、按钮居中浮空,tab 行上下出现大空白 */}
++            <View style={styles.topTabRow}>
++              <ScrollView
++                horizontal
++                showsHorizontalScrollIndicator={false}
++                contentContainerStyle={styles.topTabRowContent}
++              >
++                {ROOT_TABS.map(renderRootTab)}
++              </ScrollView>
++            </View>
+             {panelContentReady ? (
+               <>
+                 {renderLogPanel(activeTab === 'Log')}
+@@ -1589,6 +1737,7 @@ function Container(props: VConsoleProps) {
+                 {renderSystemPanel(activeTab === 'System')}
+                 {renderSettingPanel(activeTab === 'Setting')}
+                 {renderAppPanel(activeTab === 'App')}
++                {renderCrashPanel(activeTab === 'Crash')}
+               </>
+             ) : (
+               <View style={styles.loadingContainer}>
+@@ -1660,12 +1809,18 @@ const styles = StyleSheet.create({
+     justifyContent: 'center',
+     alignItems: 'center',
+   },
++  // 外层 View 钉死行高(横向 ScrollView 自身 height 在 Android 侧不生效,见 JSX 处注释),
++  // 内容行纵向居中,按钮 36pt 高浮在 48pt 行内居中。
+   topTabRow: {
+-    flexDirection: 'row',
++    height: 48,
+     borderBottomWidth: StyleSheet.hairlineWidth,
+     borderBottomColor: '#D9D9D9',
++  },
++  topTabRowContent: {
++    height: 48,
++    flexDirection: 'row',
++    alignItems: 'center',
+     paddingHorizontal: 8,
+-    paddingVertical: 8,
+   },
+   topTabButton: {
+     paddingHorizontal: 12,
+@@ -1760,6 +1915,49 @@ const styles = StyleSheet.create({
+     fontSize: 11,
+     color: '#333333',
+   },
++  crashMessage: {
++    fontSize: 12,
++    color: '#111111',
++    marginTop: 2,
++    lineHeight: 16,
++  },
++  crashStackToggle: {
++    marginTop: 6,
++    paddingHorizontal: 8,
++    paddingVertical: 3,
++    alignSelf: 'flex-start',
++    borderWidth: StyleSheet.hairlineWidth,
++    borderColor: '#E0A0A0',
++    borderRadius: 6,
++  },
++  crashStackToggleText: {
++    fontSize: 11,
++    color: '#C0392B',
++  },
++  crashStackWrap: {
++    marginTop: 6,
++    maxHeight: 180,
++    borderWidth: StyleSheet.hairlineWidth,
++    borderColor: '#EAEAEA',
++    borderRadius: 6,
++    backgroundColor: '#FCFCFC',
++  },
++  crashStackText: {
++    fontSize: 10,
++    color: '#666666',
++    fontFamily: 'monospace',
++    padding: 6,
++    lineHeight: 13,
++  },
++  crashEmpty: {
++    flex: 1,
++    justifyContent: 'center',
++    alignItems: 'center',
++  },
++  crashEmptyText: {
++    fontSize: 13,
++    color: '#888888',
++  },
+   retryButton: {
+     position: 'absolute',
+     right: 8,
+diff --git a/src/crashProvider.ts b/src/crashProvider.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0c6c42cf79acdf7229885d24ed3b77e2a8c7fb9
+--- /dev/null
++++ b/src/crashProvider.ts
+@@ -0,0 +1,62 @@
++import type { CrashProvider, CrashRecord } from './types';
++
++/**
++ * 宿主崩溃记录注入点(crash-guard 等):
++ * - registerCrashProvider(provider) 注入记录来源,返回退订函数;
++ * - Crash tab 经 getCrashRecords/subscribeCrashRecords 读当前记录并订阅变化;
++ * - 宿主记录更新后调 notifyCrashRecordsChanged() 刷新面板(与 consoleProxy 的 notify 同模式)。
++ * 未注册时返回空列表,Crash tab 显示空态,不影响面板其他功能。
++ */
++let provider: CrashProvider | null = null;
++const listeners = new Set<(records: CrashRecord[]) => void>();
++
++export function registerCrashProvider(next: CrashProvider): () => void {
++  provider = next;
++  const unsubscribe = next.subscribe?.((records) => {
++    listeners.forEach((listener) => listener(records));
++  });
++  return () => {
++    if (provider === next) {
++      provider = null;
++    }
++    if (unsubscribe) {
++      unsubscribe();
++    }
++  };
++}
++
++export function getCrashRecords(): CrashRecord[] {
++  if (!provider) {
++    return [];
++  }
++  try {
++    return provider.getRecords();
++  } catch {
++    return [];
++  }
++}
++
++/**
++ * 面板 Clear 按钮入口:下发到宿主 provider 的 clear() 清记录(宿主应同时清内存与持久化)。
++ * 宿主未提供 clear 时为空操作。
++ */
++export function clearCrashRecords(): void {
++  provider?.clear?.();
++}
++
++/** 宿主侧记录变化后调用,广播给已订阅的面板 */
++export function notifyCrashRecordsChanged(): void {
++  const records = getCrashRecords();
++  listeners.forEach((listener) => listener(records));
++}
++
++export function subscribeCrashRecords(
++  listener: (records: CrashRecord[]) => void
++): () => void {
++  listeners.add(listener);
++  listener(getCrashRecords());
++
++  return () => {
++    listeners.delete(listener);
++  };
++}
+diff --git a/src/index.tsx b/src/index.tsx
+index 737f7b45b84392c75b4ef809523c4b46af73e4a2..1f384e2e9f6d870fcaa857fb8be5a6dc2011d45b 100644
+--- a/src/index.tsx
++++ b/src/index.tsx
+@@ -1,6 +1,13 @@
+ import { NativeModules, Platform } from 'react-native';
+ import { VConsole } from './VConsole';
+-import type { AppInfo, SystemInfo } from './types';
++import type { AppInfo, CrashProvider, CrashRecord, SystemInfo } from './types';
++import {
++  clearCrashRecords,
++  getCrashRecords,
++  notifyCrashRecordsChanged,
++  registerCrashProvider,
++  subscribeCrashRecords,
++} from './crashProvider';
+ import type { VConsoleFloatingButtonStyle, VConsoleProps } from './VConsole';
+ import type {
+   VConsoleCustomDNSConfig,
+@@ -37,8 +44,17 @@ export function getAppInfo(): Promise<AppInfo> {
+ }
+ 
+ export { VConsole };
++export {
++  clearCrashRecords,
++  getCrashRecords,
++  notifyCrashRecordsChanged,
++  registerCrashProvider,
++  subscribeCrashRecords,
++};
+ export type {
+   AppInfo,
++  CrashProvider,
++  CrashRecord,
+   SystemInfo,
+   VConsoleCustomDNSConfig,
+   VConsoleCustomHeadersConfig,
+diff --git a/src/types.ts b/src/types.ts
+index abf27a04bc985dfd918011aec1dd5af07d874898..0c914b95a1b604d2d8be81bf740d6c96b8509de7 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -1,4 +1,4 @@
+-export type VConsoleTab = 'Log' | 'Network' | 'System' | 'Setting' | 'App';
++export type VConsoleTab = 'Log' | 'Network' | 'System' | 'Setting' | 'App' | 'Crash';
+ 
+ export type LogLevel = 'log' | 'info' | 'warn' | 'error';
+ 
+@@ -44,3 +44,23 @@ export interface AppInfo {
+   appVersion: string;
+   buildNumber: string;
+ }
++
++/** 宿主注册到 Crash tab 的单条崩溃记录(字段由宿主 crash-guard 提供,包内只读展示) */
++export interface CrashRecord {
++  ts: string;
++  kind: string;
++  name: string;
++  message: string;
++  stack?: string;
++  version: string;
++  platform: string;
++}
++
++/** 宿主提供当前会话 + 历史崩溃记录的接口(由 crash-guard 等通过 registerCrashProvider 注入) */
++export interface CrashProvider {
++  getRecords: () => CrashRecord[];
++  /** 可选:订阅记录变化,返回退订函数 */
++  subscribe?: (listener: (records: CrashRecord[]) => void) => () => void;
++  /** 可选:清空记录(面板 Clear 按钮经 clearCrashRecords 下发),宿主应同时清内存与持久化 */
++  clear?: () => void;
++}

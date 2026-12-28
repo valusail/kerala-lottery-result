@@ -1,0 +1,37 @@
+# Expo 和依赖
+node_modules/
+.expo/
+dist/
+dist-*/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+*.tsbuildinfo
+*.log
+.husky/_/
+
+# 原生工程和签名
+/android/
+/ios/
+.kotlin/
+*.orig.*
+*.jks
+*.keystore
+*.mobileprovision
+*.p8
+*.p12
+*.key
+*.pem
+
+# 只跟踪不含凭据的公共开发配置
+.env*
+!.env.development
+!.env.example
+
+# 本地工具
+.DS_Store
+.idea/
+.codex/
+.claude/
+.codegraph/
+.planning/
