@@ -2,26 +2,57 @@
 
 ## 文件职责
 
-| 入口                                                                                                                 | 职责和修改边界                                                                                         |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `app/_layout.tsx`、`app/(tabs)/_layout.tsx`                                                                          | 根 Stack、错误恢复、SafeArea、QueryClientProvider、四个 Tab 和独立详情页。保留 `(tabs)` 返回锚点。     |
-| `app/+html.tsx`、`app/+not-found.tsx`                                                                                | Web 文档、滚动重置、页面标题和找不到页面时的返回入口。                                                 |
-| `src/components/PlaceholderScreen.tsx`、`src/theme.ts`                                                               | 占位页文字、导航链接和基础视觉变量。首页点击文字打开详情，详情文字可回首页。                           |
-| `src/api/client.ts`、`src/api/ts/common.ts`、`src/types/index.ts`                                                    | Axios 请求、网关响应归一化、公共类型。当前没有任何业务端点。                                           |
-| `src/lib/query-client.ts`                                                                                            | 共享查询客户端，30 秒内数据保持新鲜，失败默认重试一次，窗口聚焦不自动请求。                            |
-| `metro.config.js`、`scripts/metro-gateway-proxy.js`                                                                  | 本机 Web 开发同源代理。只接收回环地址访问，只转发约定请求头。静态站点和原生客户端直连网关。            |
-| `.env.development`、`eas.json`、`app.config.js`                                                                      | 分环境的公开配置和 Web 部署前缀。开发和 test 共用临时网关，pre 和 prod 无默认网关。                    |
-| `scripts/run-expo.sh`、`scripts/build-web.sh`、`scripts/build-test-local-android.sh`、`scripts/deploy-pages-test.sh` | 版本更新、原生云构建、Web 静态导出、本地 APK 和独立的测试站点发布。命令见[项目说明](../../README.md)。 |
-| `react-native.config.js`、`src/components/VConsoleStub.tsx`、`patches/`                                              | 与 Metro、pnpm 工作区共同控制 Android 调试模块的 JS 解析和原生自动链接。升级 vConsole 时需复核补丁。   |
+| 入口                                                                                                                                             | 职责和修改边界                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app/_layout.tsx`、`app/(tabs)/_layout.tsx`                                                                                                      | 根 Stack、错误恢复、SafeArea、QueryClientProvider、ToastHost、四个 Tab（自定义 TabBar 渲染）和独立详情页。保留 `(tabs)` 返回锚点。         |
+| `app/+html.tsx`、`app/+not-found.tsx`                                                                                                            | Web 文档、滚动重置、页面标题和找不到页面时的返回入口。                                                                                     |
+| `app/(tabs)/index.tsx`、`check.tsx`、`history.tsx`、`settings.tsx`                                                                               | 首页（今日开奖 + Explore）、号码核验、彩种中心、设置。数据全部走 React Query 实时请求，无写死业务数据。                                    |
+| `app/draw-detail.tsx`、`app/lottery-history.tsx`                                                                                                 | 开奖详情（奖级卡 + Find your number 本地过滤 + 来源追溯 + 官方核验）与单彩种历史。                                                         |
+| `src/components/TabBar.tsx`、`PageHeader.tsx`、`LotteryCard.tsx`、`StatusBadge.tsx`                                                              | 四个 tab 公用的底部标签栏、顶部 Logo 头、开奖卡片、结果状态标签（文案随 A4 状态枚举定稿调整）。                                            |
+| `src/components/Popup.tsx`、`src/lib/toast.tsx`、`Skeleton.tsx`、`EmptyState.tsx`、`FilterChips.tsx`、`DateRangePicker.tsx`、`PrizeTierCard.tsx` | 通用弹框（移植 remittance）、全局 Toast 单例（Toast.show/loading/hide）、骨架屏、空态/错误态、筛选 chips、日历区间选择、奖级卡与号码搜索。 |
+| `src/components/PlaceholderScreen.tsx`、`src/theme.ts`                                                                                           | 占位页（现由 ErrorBoundary 使用）和全部设计变量（色值/字号/圆角/间距取自 Figma DSL 节点 22:174）。                                         |
+| `src/assets/images.ts`                                                                                                                           | 图片资源唯一出口（require 常量枚举，按功能命名）。切换图片只改此文件，页面不动。素材在 `assets/images/`。                                  |
+| `src/api/client.ts`、`src/api/ts/common.ts`、`src/types/index.ts`                                                                                | Axios 请求、网关响应归一化、公共类型。                                                                                                     |
+| `src/api/ts/result.ts`、`src/api/results.ts`                                                                                                     | 结果业务 DTO（ResultStatus 六态）与端点函数（lotteries/results/detail/source/ticket-check）。                                              |
+| `src/hooks/useLotteries.ts`、`useResults.ts`、`useResultDetail.ts`                                                                               | 服务端状态查询/核验 mutation，staleTime 分层（30min/60s/5min/10min）。                                                                     |
+| `src/lib/query-client.ts`                                                                                                                        | 共享查询客户端，30 秒内数据保持新鲜，失败默认重试一次，窗口聚焦不自动请求。                                                                |
+| `src/utils/format.ts`                                                                                                                            | 日期（Asia/Kolkata、DD/MM/YYYY 展示）、印度数字金额、星期、号码标准化等纯函数。                                                            |
+| `metro.config.js`、`scripts/metro-gateway-proxy.js`                                                                                              | 本机 Web 开发同源代理。只接收回环地址访问，只转发约定请求头。静态站点和原生客户端直连网关。                                                |
+| `.env.development`、`eas.json`、`app.config.js`                                                                                                  | 分环境的公开配置和 Web 部署前缀。开发和 test 共用临时网关，pre 和 prod 无默认网关。                                                        |
+| `scripts/run-expo.sh`、`scripts/build-web.sh`、`scripts/build-test-local-android.sh`、`scripts/deploy-pages-test.sh`                             | 版本更新、原生云构建、Web 静态导出、本地 APK 和独立的测试站点发布。命令见[项目说明](../../README.md)。                                     |
+| `react-native.config.js`、`src/components/VConsoleStub.tsx`、`patches/`                                                                          | 与 Metro、pnpm 工作区共同控制 Android 调试模块的 JS 解析和原生自动链接。升级 vConsole 时需复核补丁。                                       |
 
 ## 注意事项
 
 - Web 启动白屏先看首页和实际入口脚本各自的 HTTP 状态，再查看 Chrome 控制台。仅有 HTML 200 无法证明脚本正常。保持 React 与 React DOM 精确同版。
-- `EXPO_PUBLIC_API_BASE_URL` 只在调用请求时校验，缺失时抛出配置异常。测试网关不提供本项目业务契约。启用正式接口前需要确认地址、请求头、响应结构及静态 Web 跨域策略。
+- Web SSR（static output）会把 `ScrollView.refreshControl` 的**纯对象**形式当组件渲染并报 "Element type is invalid"；必须传 `RefreshControl` 元素。
+- `EXPO_PUBLIC_API_BASE_URL` 只在调用请求时校验，缺失时抛出配置异常。测试网关对 `/api/v1/*` 返回 401，属于环境限制，UI 应落入错误/空态而非白屏。
 - `pnpm build:test:local:android` 会生成 `android/` 并重新生成自动链接和 release bundle。默认 Android 与 iOS 导出、Web 构建和 EAS 配置均关闭 vConsole。
 - 当前原生包标识为开发占位值，本地 APK 使用 Android Debug 证书。正式发布前需确认应用标识、签名、EAS 项目及环境网关。不要把其他项目的部署目标直接复制到这里。
 
 ## 维护记录
+
+### 2026-12-28 首版页面开发（类型/公共组件/四 tab 与详情页，全量实时数据）
+
+**目标与风险**
+在既有脚手架上完成定稿级页面：先定义数据类型与 API 层，再抽公共组件，最后做页面。业务数据全部实时请求（React Query），无写死数据。风险：测试网关对 /api/v1/* 无授权（401），无法在本地验证真实数据流，只能验证 UI 骨架与错误/空态分支。
+
+**实际改动**
+
+- 类型与 API：`src/api/ts/result.ts`（ResultStatus 六态 DTO，A4 未定前按技术方案定义）、`src/api/results.ts`（lotteries/results/detail/source/ticket-check 端点）、`src/hooks/useLotteries.ts`、`useResults.ts`、`useResultDetail.ts`（详情 5min / 来源 10min staleTime，核验走 mutation 不写详情缓存）。
+- 公共组件：`TabBar`（四 tab 图标+文字，选中=品牌绿）、`PageHeader`（Logo+语言胶囊）、`Popup`（移植 remittance，遮罩 fade + 底部 slide + 键盘避让）、`src/lib/toast.tsx`（全局单例 Toast.show/loading/hide + ToastHost）、`Skeleton`、`EmptyState`（含 ErrorState 重试）、`FilterChips`、`DateRangePicker`（Popup 内日历+年选择）、`PrizeTierCard`（奖级卡+号码网格+Find your number 本地过滤）、`LotteryCard`（卡片+彩种徽章，色值取 DSL 金色 #FBC64E）、`StatusBadge`（六态映射表）。
+- 图片资源：`src/assets/images.ts` 为唯一 require 出口，按功能命名（logo/tab-_/ic-_），Figma REST 导出 3x PNG；tab 灰绿双态各一套。
+- 页面：`(tabs)/index` 今日开奖+Explore 两列卡、`check` 单号核验+日期+Select Draw（OCR 相机按 P1 占位提示）、`history` 彩种中心 Weekly/Bumper、`settings` Draw alerts+Appearance(AsyncStorage 持久化)+官方链接+隐私说明；`draw-detail` 奖级+Find your number+来源折叠+官方核验；`lottery-history` 单彩种历史。根布局挂 ToastHost，新增 lottery-history 路由。
+- `src/theme.ts` 全部色值/字号/圆角/间距按 Figma DSL 统计值重写。
+
+**验证结果**
+
+- pnpm typecheck / lint / format:check 全绿。
+- 本机 8082 Web：/ /check /history /settings /draw-detail /lottery-history 均 200；首页、Search、Lotteries、Settings 四 tab 与详情、历史页截图渲染正常；测试网关 401 时各页正确落入空态/错误态（非白屏）。
+- 踩坑修复：`refreshControl` 传纯对象在 Web SSR 下被当组件渲染触发 "Element type is invalid"，改回 `RefreshControl` 元素形式后 /history 恢复 200（已在注意事项登记）。
+
+**待跟进**
+A4 状态枚举（Full/Flash 与后端六态映射）定稿后更新 StatusBadge 文案与筛选 chips；正式接口联调后回填真实数据路径；OCR 相机、Draw alerts 推送（FCM/APNs）、深色模式 token 映射待后续。
 
 ### 2026-12-23 修复 Web 白屏并重整脚手架
 

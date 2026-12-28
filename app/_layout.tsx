@@ -8,6 +8,7 @@ import { VConsole } from 'react-native-vconsole';
 import { PlaceholderScreen } from '@/src/components/PlaceholderScreen';
 import { queryClient } from '@/src/lib/query-client';
 import { Colors } from '@/src/theme';
+import { ToastHost } from '@/src/lib/toast';
 
 export const unstable_settings = { anchor: '(tabs)' };
 
@@ -25,7 +26,9 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="draw-detail" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="lottery-history" options={{ animation: 'slide_from_right' }} />
         </Stack>
+        <ToastHost />
         {isVConsoleEnabled ? <VConsole enable /> : null}
       </QueryClientProvider>
     </SafeAreaProvider>

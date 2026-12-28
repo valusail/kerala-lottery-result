@@ -1,23 +1,36 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter, usePathname } from 'expo-router';
 
-import { Colors, FontSize } from '@/src/theme';
+import { TabBar, TAB_ORDER, type TabKey } from '@/src/components/TabBar';
+
+const TAB_ROUTE_MAP: Record<TabKey, string> = {
+  home: '/',
+  search: '/check',
+  lotteries: '/history',
+  settings: '/settings',
+};
 
 export default function TabLayout() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const active: TabKey = TAB_ORDER.find((key) => TAB_ROUTE_MAP[key] === pathname) ?? 'home';
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.muted,
-        tabBarIcon: () => null,
-        tabBarIconStyle: { display: 'none' },
-        tabBarLabelPosition: 'beside-icon',
-        tabBarLabelStyle: { fontSize: FontSize.sm, fontWeight: '600', marginStart: 0, marginEnd: 0 },
       }}
+      tabBar={() => (
+        <TabBar
+          active={active}
+          onTabPress={(key) => {
+            if (key !== active) router.push(TAB_ROUTE_MAP[key] as never);
+          }}
+        />
+      )}
     >
-      <Tabs.Screen name="index" options={{ title: 'Index' }} />
-      <Tabs.Screen name="history" options={{ title: 'History' }} />
-      <Tabs.Screen name="check" options={{ title: 'Check' }} />
+      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      <Tabs.Screen name="check" options={{ title: 'Search' }} />
+      <Tabs.Screen name="history" options={{ title: 'Lotteries' }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
     </Tabs>
   );
