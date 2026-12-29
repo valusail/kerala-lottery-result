@@ -1,68 +1,73 @@
-import { View, ScrollView, Text, Pressable, RefreshControl, StyleSheet } from 'react-native';
+import { View, ScrollView, Text, Pressable, Image, RefreshControl, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 
+import { Images } from '@/src/assets/images';
 import { PageHeader } from '@/src/components/PageHeader';
 import { LotteryCard } from '@/src/components/LotteryCard';
+import { AdCard } from '@/src/components/AdCard';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { ErrorState, EmptyState } from '@/src/components/EmptyState';
-import { StatusBadge, statusSubtitle } from '@/src/components/StatusBadge';
+import { TodayDrawCard } from '@/src/components/TodayDrawCard';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
-import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
-import { formatDateDDMMYYYY, formatINR, todayInBusinessTz } from '@/src/utils/format';
+import { Colors, FontSize, FontWeight } from '@/src/theme';
 
 import type { ResultSummary } from '@/src/api/ts/result';
 
+const M = 12; // 内容左右边距（设计 375 宽，内容 351 → 各 12）
+
 export default function HomeScreen() {
-  const today = useResults({ from: todayInBusinessTz(), to: todayInBusinessTz(), pageSize: 50 });
+  const today = useResults({ pageSize: 50 });
   const { data: lotteries } = useLotteries();
   const latest: ResultSummary | undefined = today.data?.items[0];
-
-  const explore = useResults({ pageSize: 12 });
-  const exploreItems = explore.data?.items ?? [];
-  const metaByCode = new Map(lotteries?.map((m) => [m.code, m]));
+  const exploreItems = today.data?.items ?? [];
+  const metaByCode = new Map((lotteries ?? []).map((m) => [m.code, m]));
 
   const openDetail = (id: string) => router.push({ pathname: '/draw-detail', params: { id } });
 
   return (
     <View style={styles.screen}>
-      <PageHeader />
+      <PageHeader withBand />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={explore.isRefetching}
-            onRefresh={() => explore.refetch().then(() => undefined)}
+            refreshing={today.isRefetching}
+            onRefresh={() => today.refetch().then(() => undefined)}
             tintColor={Colors.primary}
           />
         }
       >
+        <Text style={styles.pageTitle}>Kerala Lottery Results</Text>
         <TodayDrawCard latest={latest} onPress={latest ? () => openDetail(latest.id) : undefined} />
+        <View style={styles.adSlot}>
+          <AdCard image={Images.homeAdEtMoney} onPress={() => undefined} />
+        </View>
+
         <View style={styles.exploreHead}>
           <Text style={styles.sectionTitle}>Explore</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/history')} style={styles.seeAll}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/draw-list')} style={styles.seeAll}>
             <Text style={styles.seeAllText}>See all</Text>
+            <Image source={Images.chevronRightMuted} style={styles.seeAllChevron} resizeMode="contain" />
           </Pressable>
         </View>
-        {explore.isLoading ? (
+
+        {today.isLoading ? (
           <ListSkeleton rows={3} />
-        ) : explore.isError ? (
+        ) : today.isError ? (
           <ErrorState
             title="Results unavailable"
             subtitle="The source did not respond. Keep your cached data and retry."
-            onRetry={() => explore.refetch()}
+            onRetry={() => today.refetch()}
           />
         ) : exploreItems.length === 0 ? (
           <EmptyState title="No draws published yet" subtitle="Check back after the next draw window." />
         ) : (
           <View style={styles.grid}>
             {exploreItems.map((item) => (
-              <LotteryCard
-                key={item.id}
-                item={item}
-                meta={metaByCode.get(item.lotteryCode)}
-                onPress={() => openDetail(item.id)}
-              />
+              <View key={item.id} style={styles.gridCol}>
+                <LotteryCard item={item} meta={metaByCode.get(item.lotteryCode)} onPress={() => openDetail(item.id)} />
+              </View>
             ))}
           </View>
         )}
@@ -71,114 +76,54 @@ export default function HomeScreen() {
   );
 }
 
-function TodayDrawCard({ latest, onPress }: { latest?: ResultSummary; onPress?: () => void }) {
-  if (!latest) {
-    return (
-      <View style={styles.todayCard}>
-        <Text style={styles.todayKicker}>Today&apos;s Draw</Text>
-        <Text style={styles.todayEmpty}>No result published for today yet.</Text>
-      </View>
-    );
-  }
-  const subtitle = statusSubtitle(latest.status);
-  const open = () => onPress?.();
-  const content = (
-    <>
-      <View style={styles.todayHead}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.todayKicker}>Today&apos;s Draw</Text>
-          <Text style={styles.todayName}>{latest.lotteryName}</Text>
-          <Text style={styles.todayMeta}>{`${formatDateDDMMYYYY(latest.drawDate)} · ${latest.drawNo}`}</Text>
-        </View>
-        <StatusBadge status={latest.status} />
-      </View>
-      {subtitle ? <Text style={styles.todaySub}>{subtitle}</Text> : null}
-      {latest.firstPrize ? <Text style={styles.todayPrize}>1st Prize · {formatINR(latest.firstPrize)}</Text> : null}
-    </>
-  );
-  return onPress ? (
-    <Pressable
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.todayCard, pressed && { backgroundColor: Colors.surfaceTint }]}
-      onPress={open}
-    >
-      {content}
-    </Pressable>
-  ) : (
-    <View style={styles.todayCard}>{content}</View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
-  content: { paddingVertical: Space.x6, gap: Space.x8 },
-  todayCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.borderSoft,
-    marginHorizontal: Space.x8,
-    padding: Space.x8,
-    gap: Space.x4,
-  },
-  todayHead: {
-    flexDirection: 'row',
-    gap: Space.x4,
-    alignItems: 'flex-start',
-  },
-  todayKicker: {
-    fontSize: FontSize.sm,
-    color: Colors.muted,
-    fontWeight: FontWeight.medium,
-  },
-  todayName: {
-    fontSize: FontSize.xl,
-    fontWeight: FontWeight.bold,
+  content: { paddingTop: 16, paddingBottom: 24 },
+  pageTitle: {
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.semibold,
     color: Colors.text,
-    marginTop: Space.x2,
+    marginHorizontal: M,
+    marginBottom: 12,
   },
-  todayMeta: {
-    fontSize: FontSize.sm,
-    color: Colors.muted,
-    marginTop: 2,
-  },
-  todaySub: {
-    fontSize: FontSize.sm,
-    color: Colors.statusPartial,
-  },
-  todayPrize: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.bold,
-    color: '#92470D',
-  },
-  todayEmpty: {
-    fontSize: FontSize.md,
-    color: Colors.muted,
+  adSlot: {
+    marginHorizontal: M,
+    marginBottom: 16,
   },
   exploreHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginHorizontal: Space.x8,
-    marginBottom: Space.x4,
+    marginHorizontal: M,
+    marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.semibold,
     color: Colors.text,
   },
   seeAll: {
-    paddingHorizontal: Space.x4,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   seeAllText: {
     fontSize: FontSize.sm,
-    fontWeight: FontWeight.semibold,
-    color: Colors.primary,
+    color: Colors.muted,
   },
+  seeAllChevron: {
+    width: 14,
+    height: 14,
+    marginLeft: 4,
+  },
+  /* 双列网格（用户标注：左右外边距 10、卡间距 8、行距 40，卡宽随屏宽自适应） */
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Space.x5,
-    marginHorizontal: Space.x8,
+    marginHorizontal: 10,
+    rowGap: 10,
+    columnGap: 8,
+  },
+  gridCol: {
+    width: 'calc((100% - 8px) / 2)',
   },
 });

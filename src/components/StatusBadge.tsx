@@ -30,6 +30,20 @@ export function StatusBadge({ status, style }: { status: ResultStatus; style?: o
   );
 }
 
+/**
+ * 结果卡状态标签三态规则（2026-12-28 用户拍板）：
+ * 已开奖(COMPLETE/CORRECTED)=绿 #075B49 · 未开奖(PENDING/PARSE_FAILED/UNAVAILABLE)=灰 #5E6662 ·
+ * 部分开奖(PARTIAL)=蓝 #0050A9。首页 Explore 卡、Draw list 卡共用。
+ */
+export const RESULT_CARD_STATUS: Record<ResultStatus, { label: string; color: string }> = {
+  PENDING: { label: 'Pending', color: Colors.muted },
+  PARSE_FAILED: { label: 'Pending', color: Colors.muted },
+  UNAVAILABLE: { label: 'Pending', color: Colors.muted },
+  PARTIAL: { label: 'Flash', color: Colors.statusPending },
+  COMPLETE: { label: 'Published', color: Colors.primary },
+  CORRECTED: { label: 'Corrected', color: Colors.primary },
+};
+
 /** 次级状态文案（如 "Prize pending / Partial number available"）。 */
 export function statusSubtitle(status: ResultStatus): string | null {
   switch (status) {

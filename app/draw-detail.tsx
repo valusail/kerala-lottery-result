@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, Image, Linking, StyleSheet } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { View, Text, Image, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { Images } from '@/src/assets/images';
-import { PageHeader } from '@/src/components/PageHeader';
-import { PrizeTierCard, NumberFinder } from '@/src/components/PrizeTierCard';
 import { CardSkeleton } from '@/src/components/Skeleton';
 import { ErrorState } from '@/src/components/EmptyState';
-import { StatusBadge, statusSubtitle } from '@/src/components/StatusBadge';
+import { PrizeTierCard, NumberFinder, filterPrizesByQuery } from '@/src/components/PrizeTierCard';
 import { useResultDetail, useResultSource } from '@/src/hooks/useResultDetail';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
@@ -18,10 +16,11 @@ export default function DrawDetailScreen() {
   const resultId = id ?? null;
   const detail = useResultDetail(resultId);
   const source = useResultSource(resultId);
-  const [sourceOpen, setSourceOpen] = useState(false);
-  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
   const d = detail.data;
+  /** Partial 态（设计 21:2762）：不显示 Find your number，按钮为描边样式。 */
+  const isPendingDetail = d?.status === 'PARTIAL';
 
   const openOfficial = () => {
     const url = source.data?.resultUrl;
@@ -34,7 +33,23 @@ export default function DrawDetailScreen() {
 
   return (
     <View style={styles.screen}>
-      <PageHeader />
+      {/* 顶部导航（23:201）：chevron 24 + 居中标题 "Name · CODE" 16/600 */}
+      <View style={styles.nav}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={styles.navBack}
+          onPress={() => router.back()}
+        >
+          <Image source={Images.chevronLeft} style={styles.navBackIcon} resizeMode="contain" />
+        </Pressable>
+        {d ? (
+          <Text style={styles.navTitle} numberOfLines={1}>
+            {d.lotteryName} · {d.drawNo}
+          </Text>
+        ) : null}
+      </View>
+
       {detail.isLoading ? (
         <CardSkeleton />
       ) : detail.isError || !d ? (
@@ -45,88 +60,65 @@ export default function DrawDetailScreen() {
         />
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.meta}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.name}>{d.lotteryName}</Text>
-              <Text style={styles.metaLine}>
-                {formatDateDDMMYYYY(d.drawDate)} · {d.drawNo} · {formatDrawTime(d.drawTime) ?? ''} IST
-              </Text>
-            </View>
-            <StatusBadge status={d.status} />
-          </View>
-          {statusSubtitle(d.status) ? <Text style={styles.subtitle}>{statusSubtitle(d.status)}</Text> : null}
-
-          <View style={styles.finderWrap}>
-            <NumberFinder prizes={d.prizes} />
+          <View>
+            <Text style={styles.name}>{d.lotteryName}</Text>
+            <Text style={styles.metaLine}>
+              {formatDateDDMMYYYY(d.drawDate)} · {d.drawNo} · {formatDrawTime(d.drawTime) ?? ''} IST
+            </Text>
           </View>
 
-          {d.prizes.length > 0 ? (
-            <View style={styles.prizeList}>
-              {d.prizes.map((group) => (
-                <PrizeTierCard key={group.tier} group={group} />
-              ))}
-            </View>
-          ) : (
-            <View style={styles.emptyPrize}>
-              <Text style={styles.emptyPrizeText}>No prize numbers have been published for this draw yet.</Text>
-            </View>
-          )}
-
-          {d.notes.length > 0 ? (
-            <View style={styles.notes}>
-              {d.notes.map((note, i) => (
-                <Text key={i} style={styles.notesText}>
-                  {note}
-                </Text>
-              ))}
+          {/* Partial 态（设计 21:2762）不显示 "Find your number" 区，仅已公布态（23:184/27:2080）显示 */}
+          {!isPendingDetail ? (
+            <View style={styles.finderWrap}>
+              <NumberFinder prizes={d.prizes} query={query} onQueryChange={setQuery} />
             </View>
           ) : null}
 
-          <Pressable accessibilityRole="button" style={styles.verifyBtn} onPress={() => setVerifyOpen(true)}>
-            <Text style={styles.verifyBtnText}>View Full Results &amp; Breakdown</Text>
+          {/* 有查询时只显示命中的奖级卡（设计 27:2080） */}
+          {(() => {
+            const shown = filterPrizesByQuery(d.prizes, query);
+            const searching = query.trim().length > 0;
+            return shown.length > 0 ? (
+              <View>
+                {shown.map((group, i) => (
+                  <View key={group.tier} style={[styles.prizeCard, i > 0 ? styles.prizeCardGap : null]}>
+                    <PrizeTierCard group={group} isFirst={group.tier === 'first'} />
+                  </View>
+                ))}
+              </View>
+            ) : searching ? (
+              <View style={styles.emptyPrize}>
+                <Text style={styles.emptyPrizeText}>No prize numbers match “{query}”.</Text>
+              </View>
+            ) : (
+              <View style={styles.emptyPrize}>
+                <Text style={styles.emptyPrizeText}>No prize numbers have been published for this draw yet.</Text>
+              </View>
+            );
+          })()}
+
+          <Pressable
+            accessibilityRole="button"
+            style={[styles.verifyBtn, isPendingDetail ? styles.verifyBtnOutline : null]}
+            onPress={openOfficial}
+          >
+            <Text style={[styles.verifyBtnText, isPendingDetail ? styles.verifyBtnTextOutline : null]}>
+              Verify on official website
+            </Text>
           </Pressable>
 
-          {verifyOpen ? (
-            <View style={styles.official}>
-              <Text style={styles.officialTitle}>Official verification</Text>
-              <Text style={styles.officialText}>
-                Results are checked against the official result list. Confirm the winning amount and eligibility on the
-                official Kerala State Lotteries website before claiming a prize.
-              </Text>
-              <Pressable accessibilityRole="link" style={styles.officialLink} onPress={openOfficial}>
-                <Text style={styles.officialLinkText}>Open official site</Text>
-              </Pressable>
-            </View>
-          ) : null}
-
-          <Pressable accessibilityRole="button" style={styles.sourceToggle} onPress={() => setSourceOpen((v) => !v)}>
-            <Text style={styles.sourceToggleText}>About Results</Text>
-            <Image
-              source={sourceOpen ? Images.chevronDown : Images.chevronRight}
-              style={styles.sourceToggleIcon}
-              resizeMode="contain"
-            />
-          </Pressable>
-          {sourceOpen ? (
-            <View style={styles.sourcePanel}>
-              <Text style={styles.sourceText}>
-                Results are collected from publicly available sources and verified before display. This app is not
-                affiliated with the Kerala State Lotteries and does not sell tickets. Use the official gazette to
-                confirm any result before claiming a prize.
-              </Text>
-              {source.data ? (
-                <View style={styles.sourceMeta}>
-                  <Text style={styles.sourceMetaText}>Source: {source.data.provider}</Text>
-                  {source.data.fetchedAt ? (
-                    <Text style={styles.sourceMetaText}>Fetched {source.data.fetchedAt}</Text>
-                  ) : null}
-                  {source.data.parserVersion ? (
-                    <Text style={styles.sourceMetaText}>Parser {source.data.parserVersion}</Text>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-          ) : null}
+          <View style={styles.about}>
+            <Text style={styles.aboutTitle}>About Results</Text>
+            <Text style={styles.aboutText}>
+              Results are collected from publicly available sources. While
+              {'\n'}
+              we make every effort to be accurate, always verify awinning
+              {'\n'}
+              ticket against the official Kerala Lottery result
+              {'\n'}
+              before claiming a prize.
+            </Text>
+          </View>
         </ScrollView>
       )}
     </View>
@@ -134,32 +126,63 @@ export default function DrawDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Space.x8, gap: Space.x6 },
-  meta: {
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  nav: {
+    height: 44,
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Space.x4,
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+    /* 二级页导航底部灰线（设计 23:890/40:3992 实测 #DDE2DE≈border） */
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  navBack: {
+    position: 'absolute',
+    left: Space.x6,
+    top: 10,
+    width: 24,
+    height: 24,
+  },
+  navBackIcon: {
+    width: 24,
+    height: 24,
+  },
+  navTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+    color: Colors.text,
+    lineHeight: 19,
+    overflow: 'hidden',
+  },
+  content: {
+    paddingHorizontal: Space.x6,
+    paddingTop: 16,
+    paddingBottom: Space.x12,
   },
   name: {
     fontSize: FontSize.xl,
     fontWeight: FontWeight.bold,
     color: Colors.text,
+    marginBottom: 10,
   },
   metaLine: {
     fontSize: FontSize.sm,
     color: Colors.muted,
-    marginTop: 2,
-  },
-  subtitle: {
-    fontSize: FontSize.sm,
-    color: Colors.statusPartial,
+    marginBottom: 14,
   },
   finderWrap: {
-    marginBottom: Space.x2,
+    marginBottom: 12,
   },
-  prizeList: {
-    gap: Space.x5,
+  prizeCard: {
+    marginBottom: 0,
+  },
+  prizeCardGap: {
+    marginTop: 12,
   },
   emptyPrize: {
     alignItems: 'center',
@@ -170,81 +193,41 @@ const styles = StyleSheet.create({
     color: Colors.muted,
     textAlign: 'center',
   },
-  notes: {
-    gap: Space.x3,
-  },
-  notesText: {
-    fontSize: FontSize.sm,
-    color: Colors.muted,
-  },
   verifyBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.sm,
+    marginTop: 23,
+    backgroundColor: Colors.verify,
+    borderRadius: Radius.md,
+    height: 44,
     alignItems: 'center',
-    paddingVertical: Space.x6,
+    justifyContent: 'center',
   },
   verifyBtnText: {
-    color: Colors.white,
     fontSize: FontSize.lg,
     fontWeight: FontWeight.semibold,
+    color: Colors.white,
   },
-  official: {
-    backgroundColor: Colors.surfaceAlt,
-    borderRadius: Radius.md,
-    padding: Space.x6,
-    gap: Space.x3,
+  /* Partial/搜索态描边版（21:2810 / 69:5155）：透明底 + #008365 描边/文字, r10, h46 */
+  verifyBtnOutline: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: Colors.verify,
+    height: 46,
   },
-  officialTitle: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.bold,
-    color: Colors.text,
+  verifyBtnTextOutline: {
+    color: Colors.verify,
   },
-  officialText: {
+  about: {
+    marginTop: 22,
+  },
+  aboutTitle: {
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
+    color: Colors.muted,
+    marginBottom: 12,
+  },
+  aboutText: {
     fontSize: FontSize.sm,
     color: Colors.muted,
-    lineHeight: 18,
-  },
-  officialLink: {
-    alignItems: 'center',
-  },
-  officialLinkText: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
-    color: Colors.primary,
-  },
-  sourceToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.x3,
-    paddingVertical: Space.x4,
-  },
-  sourceToggleText: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
-    color: Colors.text,
-  },
-  sourceToggleIcon: {
-    width: 14,
-    height: 14,
-  },
-  sourcePanel: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.borderSoft,
-    padding: Space.x6,
-    gap: Space.x4,
-  },
-  sourceText: {
-    fontSize: FontSize.sm,
-    color: Colors.muted,
-    lineHeight: 18,
-  },
-  sourceMeta: {
-    gap: 2,
-  },
-  sourceMetaText: {
-    fontSize: FontSize.xs,
-    color: Colors.hint,
+    lineHeight: 16,
   },
 });

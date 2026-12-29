@@ -25,6 +25,7 @@ export default function RootLayout() {
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="draw-list" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="draw-detail" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="lottery-history" options={{ animation: 'slide_from_right' }} />
         </Stack>

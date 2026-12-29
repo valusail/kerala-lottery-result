@@ -1,102 +1,151 @@
-import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
+import { Platform, View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
-import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
+import { Colors, FontSize, FontWeight } from '@/src/theme';
 
 interface PageHeaderProps {
   /** 语言文案（默认 English）。点击触发 onLanguagePress。 */
   language?: string;
   onLanguagePress?: () => void;
+  /** 仅首页：页头后挂浅绿装饰 band（66:4265, 375×163, 含 8 号球与票券）。 */
+  withBand?: boolean;
+  /** 页头底部灰色横线（非首页 tab 页统一带；首页不带）。 */
+  withDivider?: boolean;
+  /** 页头行底部投影（40:4266/40:3451: 0/1 r2 #000@10%），Lotteries/Settings 页头使用。 */
+  withHeaderShadow?: boolean;
 }
 
 /**
- * 首页/各 tab 顶部公共头：品牌 Logo + "Kerala Lottery Results" 双行字标 + 右侧语言切换胶囊。
+ * 各 tab 顶部公共头（设计 13:1414 / 40:3451）：
+ * logo 36×36（绿色 K 方块）+ 双行字标（"KERALA" 黑 "LOTTERY" 绿 / "Results" 绿 14/600）；
+ * 右侧白色语言胶囊 r14.5 h30（地球 14 + English 12/600 + chevron 14）。
  */
-export function PageHeader({ language = 'English', onLanguagePress }: PageHeaderProps) {
+export function PageHeader({
+  language = 'English',
+  onLanguagePress,
+  withBand,
+  withDivider,
+  withHeaderShadow,
+}: PageHeaderProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.wrap, { paddingTop: Math.max(insets.top, Space.x4) + Space.x2 }]}>
-      <View style={styles.row}>
+    <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
+      {withBand ? <Image source={Images.homeHeaderBand} style={styles.band} resizeMode="cover" /> : null}
+      <View style={[styles.row, withHeaderShadow && styles.headerShadow]}>
         <View style={styles.brand}>
-          <Image source={Images.logo} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.brandText}>
-            Kerala <Text style={styles.brandAccent}>Lottery</Text>
-            <Text style={styles.brandResults}> Results</Text>
-          </Text>
+          <Image source={Images.logo} style={styles.logo} resizeMode="cover" accessibilityElementsHidden />
+          <View style={styles.wordmark}>
+            <Image
+              source={Images.brandWordmark}
+              style={styles.wordmarkImg}
+              resizeMode="contain"
+              accessibilityElementsHidden
+            />
+            <Text style={styles.results}>Results</Text>
+          </View>
         </View>
-        {onLanguagePress ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Language ${language}`}
-            style={styles.langPill}
-            onPress={onLanguagePress}
-          >
-            <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
-            <Text style={styles.langText}>{language}</Text>
-            <Image source={Images.chevronDown} style={styles.chevron} resizeMode="contain" />
-          </Pressable>
-        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Language ${language}`}
+          style={styles.langPill}
+          onPress={onLanguagePress}
+        >
+          <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
+          <Text style={styles.langText}>{language}</Text>
+          <Image source={Images.chevronDown} style={styles.chevron} resizeMode="contain" />
+        </Pressable>
       </View>
+      {withDivider ? <View style={styles.divider} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: Colors.surface,
+    position: 'relative',
+    backgroundColor: Colors.background,
+  },
+  /* 页头底部灰色横线（非首页 tab 页） */
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+  },
+  band: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: 163,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Space.x8,
-    paddingVertical: Space.x4,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    zIndex: 1,
   },
+  /* 页头投影（40:4266: DROP_SHADOW 0/1 r2 #000@10%；原生 shadow* / Web boxShadow） */
+  headerShadow: Platform.select({
+    web: {
+      boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+    },
+    default: {
+      shadowColor: '#000000',
+      shadowOpacity: 0.1,
+      shadowOffset: { width: 0, height: 1 },
+      shadowRadius: 2,
+      elevation: 2,
+    },
+  }),
   brand: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.x4,
   },
+  /* logo 方块（40:4269: 36×36 r6） */
   logo: {
     width: 36,
     height: 36,
-    borderRadius: Radius.md,
+    borderRadius: 6,
   },
-  brandText: {
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
-    color: Colors.text,
-    lineHeight: 19,
+  wordmark: {
+    marginLeft: 6,
   },
-  brandAccent: {
-    color: Colors.primary,
-    fontStyle: 'italic',
+  /* 字标（40:4291: 134×12；下方 Results 间距 8，总高 31） */
+  wordmarkImg: {
+    width: 134,
+    height: 12,
   },
-  brandResults: {
+  results: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 11,
     fontWeight: FontWeight.semibold,
     color: Colors.primary,
   },
   langPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.x3,
-    backgroundColor: Colors.surfaceAlt,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Space.x5,
-    paddingVertical: Space.x4,
+    backgroundColor: Colors.surface,
+    borderRadius: 14.5,
+    height: 30,
+    paddingLeft: 6,
+    paddingRight: 6,
   },
   globe: {
-    width: 16,
-    height: 16,
+    width: 14,
+    height: 14,
+    marginRight: 6,
   },
   langText: {
     fontSize: FontSize.sm,
-    fontWeight: FontWeight.medium,
+    fontWeight: FontWeight.semibold,
     color: Colors.text,
   },
   chevron: {
-    width: 12,
-    height: 12,
+    width: 14,
+    height: 14,
+    marginLeft: 6,
   },
 });

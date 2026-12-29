@@ -28,6 +28,12 @@ export const Images = {
   globe: require('@/assets/images/ic-globe.png'),
   /** 设置页 Privacy policy 行的锁图标。 */
   lock: require('@/assets/images/ic-lock.png'),
+  /** 搜索/详情 Find your number 输入框左侧放大镜图标（23:229, 60×60 @3x, 显示 20×20）。 */
+  icSearch: require('@/assets/images/ic-search.png'),
+  /** Draw list 搜索框左侧黑色放大镜（23:1075, DSL 描边 #000, 显示 20×20）。 */
+  icSearchBlack: require('@/assets/images/ic-search-black.png'),
+  /** 输入框右侧清除按钮（27:2492, 60×60 @3x, 显示 20×20）。 */
+  icClose: require('@/assets/images/ic-close.png'),
   /** 设置页分组展开/收起的 chevron（右 / 下）。 */
   chevronRight: require('@/assets/images/ic-chevron-right.png'),
   chevronDown: require('@/assets/images/ic-chevron-down.png'),
@@ -35,6 +41,83 @@ export const Images = {
   chevronLeft: require('@/assets/images/ic-chevron-left.png'),
   /** 奖级卡片的奖杯图标。 */
   trophy: require('@/assets/images/ic-trophy.png'),
+  /** 首页今日开奖卡金色渐变底（含光效与点阵装饰, 702×348 @2x, 卡片 351×174 拉伸铺满）。 */
+  todayCardBg: require('@/assets/images/today-card-bg.png'),
+  /** 开奖卡底部绿色锯齿日期条（含 1 条白线, 372×66 @2x, 设计宽 186）。 */
+  cardZigzag: require('@/assets/images/card-zigzag.png'),
+  /** 历史结果卡的金色彩种图标。 */
+  star: require('@/assets/images/ic-star.png'),
+  /** 奖级卡头图标: 1st 奖杯 / 2nd 银牌 / 3rd 铜牌（各 72×72 @4x, 显示 18×18）。 */
+  prizeTrophy: require('@/assets/images/prize-trophy.png'),
+  prizeMedal: require('@/assets/images/prize-medal.png'),
+  prizeMedalBronze: require('@/assets/images/prize-medal-bronze.png'),
+  /** 今日开奖白卡内的金色奖杯图标（105×102 @3x）。 */
+  trophyCard: require('@/assets/images/ic-trophy-card.png'),
+  /** 首页 Explore 卡整张背景（13:445 @3x, 设计 170×125）。 */
+  exploreCardBg: require('@/assets/images/explore-card-bg.png'),
+  /** Explore 卡左侧淡绿水波纹水印（66:4317 @4x, 89.7×89.7, 含 5% 透明度）。 */
+  exploreCardWater: require('@/assets/images/explore-card-water.png'),
+  /** Explore 卡底部绿色锯齿日期条（66:4315 @4x, 186×33, 超出卡左右裁切）。 */
+  exploreCardStrip: require('@/assets/images/explore-card-strip.png'),
+  /** "See all" 行右侧灰色 chevron（66:5025 @3x, 14×14, #5E6662）。 */
+  chevronRightMuted: require('@/assets/images/ic-chevron-right-muted.png'),
+  /** 历史卡 "View Full Results & Breakdown" 行右侧绿色 chevron（40:4019, 14×14, #075B49）。 */
+  chevronRightGreen: require('@/assets/images/ic-chevron-right-green.png'),
+  /** 1st 金色渐变带内装饰: 白色光弧 (23:193 @3x)。 */
+  firstBandArc: require('@/assets/images/first-band-arc.png'),
+  /** 1st 金色带右侧金色奖杯 (69:5142, 3x)。 */
+  firstBandTrophyRight: require('@/assets/images/first-band-trophy-right.png'),
+  /** 1st 金色带左侧金色奖杯 (69:5144, 3x)。 */
+  firstBandTrophyLeft: require('@/assets/images/first-band-trophy-left.png'),
+  /**
+   * 奖级卡不规则光晕（设计 Rectangle 34625180 矢量，整卡尺寸带斜切边+圆角，→白 0.5）。
+   * 仅 1st/2nd/3rd 三档有；已裁掉 1px 边框，与卡片 r12 对齐（349×132 / 349×97 @3x）。
+   */
+  prizeCardGlow1st: require('@/assets/images/prize-card-glow-1st.png'),
+  prizeCardGlow2nd: require('@/assets/images/prize-card-glow-2nd.png'),
+  prizeCardGlow3rd: require('@/assets/images/prize-card-glow-3rd.png'),
+  /** 历史页金色彩种卡整图底（40:4081 @2x, 设计 351×80, 含金色渐变+光效+奖杯装饰）。 */
+  historyGoldBg: require('@/assets/images/history-gold-bg.png'),
+  /** 历史页导航右侧金色星标（40:4100, 72×69 @4x, 显示 18×18, 白色 32×32 r8 容器内）。 */
+  historyNavStar: require('@/assets/images/history-nav-star.png'),
+  /** 历史卡绿色块 1st Prize 金色 pill 内的奖杯小图标（40:4010, 56×56 @4x, 显示 14×14）。 */
+  historyTrophyMini: require('@/assets/images/history-trophy-mini.png'),
+  /** 历史卡 Copy 白色 pill 内的复制图标（40:4006, 56×56 @4x, 显示 14×14）。 */
+  historyCopy: require('@/assets/images/history-copy.png'),
+  /** 设置页 Draw alerts 行的铃铛图标（40:3504, 65×80 @4x, 显示 16×20, #E8F3EB 32×32 r8 底内）。 */
+  bell: require('@/assets/images/ic-bell.png'),
+  /** 彩种中心卡顶部星期行的金底方徽章内 star（未使用占位, 徽章本体为纯色块）。 */
+  /** 设置页 Official website 行的地球图标（与 Language 行同素材）。 */
+  /** 首页今日卡 meta 行的票券图标（66:4998, 56×56 @4x, 显示 14×14）。 */
+  ticketIcon: require('@/assets/images/ic-ticket.png'),
+  /** 首页今日卡 meta 行的小时钟图标（66:5001, 56×56 @4x, 显示 14×14）。 */
+  clockSmall: require('@/assets/images/ic-clock-small.png'),
+  /** 首页今日卡白内卡左侧的票券插画（66:5011, 140×136 @4x, 显示 35×34）。 */
+  ticketIllustration: require('@/assets/images/ticket-illustration.png'),
+  /** 首页 Explore 卡底部绿锯齿条上的日历小图标（66:4335, 48×48 @4x, 显示 12×12, 白色）。 */
+  planIcon: require('@/assets/images/ic-plan.png'),
+  /** Search 页日期行的三格日历图标（13:1602, 72×72 @4x, 显示 18×18）。 */
+  calendarThree: require('@/assets/images/ic-calendar-three.png'),
+  /** 首页广告位整图: ET Money（66:4500, 1053×240 @3x, 设计 351×80, 含 AD 角标）。 */
+  homeAdEtMoney: require('@/assets/images/home-ad-etmoney.png'),
+  /** Search 页广告位整图: APNIC（13:1737, 1053×150 @3x, 设计 351×50, 含 AD 角标）。 */
+  searchAdApnic: require('@/assets/images/search-ad-apnic.png'),
+  /** 首页顶部浅绿渐变 band（66:4265 @3x, 1125×486, 设计 375×163, 含 8 号球与票券装饰）。 */
+  homeHeaderBand: require('@/assets/images/home-header-band.png'),
+  /** 页头品牌字标 "KERALA LOTTERY / Results" 双行矢量图（13:1419 @4x, 设计 134×12）。 */
+  brandWordmark: require('@/assets/images/brand-wordmark.png'),
+  /** 设置页 Official website 行的地球图标（40:3530 @4x, 显示 18×17）。 */
+  globeWeb: require('@/assets/images/ic-globe-web.png'),
+  /** 首页 Explore 区的 ET Money 广告卡整图（1053×240 @3x, 设计 351×80）。 */
+  adCardEtMoney: require('@/assets/images/ad-card-etmoney.png'),
+  /** 详情 Partial 态金色带左上光杯 (69:5147 @3x, 显示 62.5×57.5, 透明度 0.17 已烘焙)。 */
+  detailBannerCup: require('@/assets/images/detail-banner-cup.png'),
+  /** 详情 Partial 态金色带右侧奖杯 (69:5149 @3x, 显示 72×48, 透明度 0.6 已烘焙)。 */
+  detailBannerTrophy: require('@/assets/images/detail-banner-trophy.png'),
+  /** 详情 Partial 态金色带中部小奖杯 (69:5150 @3x, 显示 46.9×45 顶部裁切, 透明度 0.2 已烘焙)。 */
+  detailBannerTrophySmall: require('@/assets/images/detail-banner-trophy-small.png'),
+  /** Search 页 Notice 提示卡红色警告图标（26:1647 "Attention (注意)" @4x, 显示 16×16, #EB3E3E）。 */
+  icWarning: require('@/assets/images/ic-warning.png'),
 } as const;
 
 export type ImageKey = keyof typeof Images;

@@ -1,29 +1,76 @@
-import { View, Text, Pressable, ScrollView, Image, StyleSheet } from 'react-native';
+import { useMemo, useState } from 'react';
+import { View, Text, Image, Pressable, TextInput, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 
 import { Images } from '@/src/assets/images';
-import { LotteryCard } from '@/src/components/LotteryCard';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
-import { Colors, FontSize, FontWeight, Space } from '@/src/theme';
+import { Toast } from '@/src/lib/toast';
+import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
+import { formatDateDDMMYYYY, formatDrawTime, formatINR, formatINRCompact } from '@/src/utils/format';
 
-/** 单彩种历史开奖列表：按该 code 查结果，点击进入详情。 */
+import type { ResultSummary } from '@/src/api/ts/result';
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+function copyText(value: string, label = 'Copied'): void {
+  Clipboard.setStringAsync(value)
+    .then(() => Toast.show(label))
+    .catch(() => Toast.show('Copy not available'));
+}
+
+/** 单彩种历史开奖列表（设计 40:3992）：导航 + 金色概览卡 + 搜索 + 结果卡列表。 */
 export default function LotteryHistoryScreen() {
   const { code } = useLocalSearchParams<{ code?: string }>();
   const { data: lotteries } = useLotteries();
   const meta = lotteries?.find((m) => m.code === code) ?? lotteries?.find((m) => m.shortCode === code);
 
   const results = useResults({ lotteryCode: code, pageSize: 20 });
+  const [query, setQuery] = useState('');
+
+  const all = useMemo(() => results.data?.items ?? [], [results.data?.items]);
+  const items = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter((it) =>
+      [it.drawNo, it.lotteryName, formatDateDDMMYYYY(it.drawDate), it.firstPrizeNumber ?? ''].some((v) =>
+        String(v).toLowerCase().includes(q),
+      ),
+    );
+  }, [all, query]);
+
+  const latest = all[0];
+  const drawsCount = results.data?.meta?.total ?? all.length;
+  const weekday = meta?.drawWeekday ? WEEKDAYS[meta.drawWeekday - 1] : '';
+
+  const openDetail = (item: ResultSummary) => {
+    router.push({ pathname: '/draw-detail', params: { id: item.id } });
+  };
 
   return (
     <View style={styles.screen}>
-      <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" style={styles.backBtn} onPress={() => router.back()}>
-          <Image source={Images.chevronLeft} style={styles.backIcon} resizeMode="contain" />
+      {/* 导航（40:4095）：返回 24 + 标题/副标题 + 右侧星标 */}
+      <View style={styles.nav}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={styles.navBack}
+          onPress={() => router.back()}
+        >
+          <Image source={Images.chevronLeft} style={styles.navBackIcon} resizeMode="contain" />
         </Pressable>
-        <Text style={styles.topTitle}>{meta?.name ?? code ?? 'Draws'}</Text>
+        <View style={styles.navTitleBlock}>
+          <Text style={styles.navTitle} numberOfLines={1}>
+            {meta?.name ?? code ?? 'Draws'} · {latest?.drawNo ?? code}
+          </Text>
+          <Text style={styles.navSubtitle}>{[weekday, `${drawsCount} Draws`].filter(Boolean).join(' · ')}</Text>
+        </View>
+        <View style={styles.navStarBox}>
+          <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />
+        </View>
       </View>
 
       {results.isLoading ? (
@@ -34,52 +81,362 @@ export default function LotteryHistoryScreen() {
           subtitle="The source did not respond."
           onRetry={() => results.refetch()}
         />
-      ) : (results.data?.items ?? []).length === 0 ? (
-        <EmptyState title="No draws yet" subtitle="This lottery has no published results in the selected range." />
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
-          {(results.data?.items ?? []).map((item) => (
-            <LotteryCard
-              key={item.id}
-              item={item}
-              meta={meta}
-              onPress={() => router.push({ pathname: '/draw-detail', params: { id: item.id } })}
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={results.isRefetching}
+              onRefresh={() => results.refetch().then(() => undefined)}
             />
-          ))}
+          }
+        >
+          {/* 金色概览卡（40:4080）：整图底 351×80 + 左侧 1st Prize / 右侧 时间+票面 */}
+          <View style={styles.goldCard}>
+            <Image source={Images.historyGoldBg} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <View style={styles.goldContent}>
+              <View>
+                <Text style={styles.goldKicker}>1st Prize</Text>
+                <Text style={styles.goldValue}>{meta?.firstPrize ? formatINRCompact(meta.firstPrize) : '—'}</Text>
+              </View>
+              <View>
+                <Text style={styles.goldTime}>{meta?.drawTime ? `${formatDrawTime(meta.drawTime)} IST` : ''}</Text>
+                <Text style={styles.goldTicket}>
+                  {meta?.ticketPrice ? `Ticket ${formatINR(meta.ticketPrice)}` : ''}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* 搜索框（40:4074）：Filter by date, draw or ticket */}
+          <View style={styles.search}>
+            <Image source={Images.icSearch} style={styles.searchIcon} resizeMode="contain" />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Filter by date, draw or ticket"
+              placeholderTextColor={Colors.muted}
+              style={styles.searchText}
+              accessibilityLabel="Filter draws"
+            />
+            {query.length > 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={4} onPress={() => setQuery('')}>
+                <Image source={Images.icClose} style={styles.searchIcon} resizeMode="contain" />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {items.length === 0 ? (
+            query ? (
+              <EmptyState title="No matching draws" subtitle="No draws match the current filter." />
+            ) : (
+              <EmptyState title="No draws yet" subtitle="This lottery has no published results." />
+            )
+          ) : (
+            <View>
+              {items.map((item) => (
+                <HistoryCard
+                  key={item.id}
+                  item={item}
+                  onOpen={() => openDetail(item)}
+                  onCopy={() => copyText(item.firstPrizeNumber ?? item.drawNo, 'Draw copied')}
+                />
+              ))}
+            </View>
+          )}
         </ScrollView>
       )}
     </View>
   );
 }
 
+/** 结果卡（40:3993）：白卡 r12 p10；日期行 + 金色期号徽章 + 名称 + 绿色块(1st pill/Copy/号码/地区) + 分割线 + View Full Results 行。 */
+function HistoryCard({ item, onOpen, onCopy }: { item: ResultSummary; onOpen: () => void; onCopy: () => void }) {
+  const number = item.firstPrizeNumber;
+  const region = item.firstPrizeRegion;
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardDate}>{formatDateDDMMYYYY(item.drawDate)}</Text>
+        <View style={styles.codeBadge}>
+          <Text style={styles.codeBadgeText}>{item.drawNo}</Text>
+        </View>
+      </View>
+      <Text style={styles.cardName}>{item.lotteryName}</Text>
+
+      <View style={styles.prizeBlock}>
+        <View style={styles.prizeRow}>
+          <View style={styles.trophyPill}>
+            <Image source={Images.historyTrophyMini} style={styles.trophyPillIcon} resizeMode="contain" />
+            <Text style={styles.trophyPillText}>1st Prize</Text>
+          </View>
+          <View style={styles.prizeRowSpacer} />
+          <View style={styles.copyPill}>
+            <Image source={Images.historyCopy} style={styles.copyPillIcon} resizeMode="contain" />
+            <Text style={styles.copyPillText}>Copy</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Copy draw"
+              style={StyleSheet.absoluteFill}
+              onPress={onCopy}
+            />
+          </View>
+        </View>
+        <Text style={styles.prizeNumber} numberOfLines={1}>
+          {number ?? '—'}
+        </Text>
+        <Text style={styles.prizeRegion}>
+          {[region, item.firstPrize ? formatINR(item.firstPrize) : ''].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+
+      <View style={styles.divider} />
+      <Pressable accessibilityRole="button" style={styles.openRow} onPress={onOpen}>
+        <Text style={styles.openRowText}>View Full Results &amp; Breakdown</Text>
+        <Image source={Images.chevronRightGreen} style={styles.openRowChevron} resizeMode="contain" />
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Colors.background },
-  topBar: {
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  nav: {
+    height: 44,
+    backgroundColor: Colors.background,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Space.x4,
-    paddingVertical: Space.x4,
+    paddingLeft: 12,
+    paddingRight: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
   },
-  backBtn: {
-    width: 44,
-    height: 44,
+  navBack: {
+    width: 24,
+    height: 24,
+  },
+  navBackIcon: {
+    width: 24,
+    height: 24,
+  },
+  navTitleBlock: {
+    flex: 1,
+    marginLeft: 14,
+  },
+  navTitle: {
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+    color: Colors.text,
+  },
+  navSubtitle: {
+    marginTop: 4,
+    fontSize: FontSize.sm,
+    color: Colors.muted,
+  },
+  navStarBox: {
+    position: 'absolute',
+    right: 12,
+    top: 6,
+    width: 32,
+    height: 32,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  backIcon: {
-    width: 20,
-    height: 20,
-  },
-  topTitle: {
-    flex: 1,
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
-    color: Colors.text,
+  navStarIcon: {
+    width: 18,
+    height: 18,
   },
   content: {
-    marginHorizontal: Space.x8,
-    gap: Space.x5,
-    paddingVertical: Space.x6,
+    paddingHorizontal: Space.x6,
+    paddingTop: Space.x8,
+    paddingBottom: Space.x12,
+  },
+  /* 金色概览卡 */
+  goldCard: {
+    height: 80,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
+  },
+  goldContent: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    top: 17,
+    bottom: 17,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  goldKicker: {
+    fontSize: FontSize.sm,
+    color: Colors.text,
+  },
+  goldValue: {
+    marginTop: 12,
+    fontSize: FontSize.xl,
+    color: Colors.text,
+  },
+  goldTime: {
+    fontSize: FontSize.sm,
+    color: Colors.muted,
+    textAlign: 'right',
+  },
+  goldTicket: {
+    marginTop: 13,
+    fontSize: FontSize.sm,
+    fontWeight: '800',
+    color: Colors.text,
+    textAlign: 'right',
+  },
+  /* 搜索框（40:4074: 白底 r10 + 1px #000@10% 描边） */
+  search: {
+    height: 44,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.strokeSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Space.x6,
+    marginTop: Space.x6,
+    marginBottom: Space.x6,
+  },
+  searchIcon: {
+    width: 20,
+    height: 20,
+    marginRight: 10,
+  },
+  searchText: {
+    flex: 1,
+    fontSize: FontSize.sm,
+    color: Colors.text,
+  },
+  /* 结果卡（40:3993: 白底 r12 + 1px #000@10% 描边） */
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.strokeSoft,
+    padding: 10,
+    marginBottom: 12,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 24,
+  },
+  cardDate: {
+    fontSize: FontSize.sm,
+    color: Colors.muted,
+  },
+  codeBadge: {
+    backgroundColor: Colors.gold,
+    borderRadius: 4,
+    paddingTop: 5,
+    paddingBottom: 5,
+    paddingLeft: 5,
+    paddingRight: 3,
+  },
+  codeBadgeText: {
+    fontSize: 11,
+    fontWeight: FontWeight.semibold,
+    color: Colors.text,
+  },
+  cardName: {
+    fontSize: FontSize.xl,
+    fontWeight: FontWeight.bold,
+    color: Colors.text,
+    marginTop: 10,
+  },
+  prizeBlock: {
+    backgroundColor: Colors.surfaceTint,
+    borderRadius: Radius.md,
+    marginTop: 10,
+    padding: 8,
+  },
+  prizeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 24,
+  },
+  trophyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.statusPartialBg,
+    borderRadius: Radius.sm,
+    paddingTop: 5,
+    paddingBottom: 5,
+    paddingLeft: 8,
+    paddingRight: 8,
+  },
+  trophyPillIcon: {
+    width: 14,
+    height: 14,
+    marginRight: 4,
+  },
+  trophyPillText: {
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.medium,
+    color: Colors.goldText,
+  },
+  prizeRowSpacer: {
+    flex: 1,
+  },
+  copyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    paddingTop: 5,
+    paddingBottom: 5,
+    paddingLeft: 8,
+    paddingRight: 10,
+  },
+  copyPillIcon: {
+    width: 14,
+    height: 14,
+    marginRight: 4,
+  },
+  copyPillText: {
+    fontSize: FontSize.sm,
+    color: Colors.primary,
+  },
+  prizeNumber: {
+    fontSize: FontSize.xl,
+    fontWeight: FontWeight.bold,
+    color: Colors.text,
+    lineHeight: 20,
+    marginTop: 7,
+  },
+  prizeRegion: {
+    fontSize: FontSize.sm,
+    color: Colors.muted,
+    marginTop: 7,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.borderSoft,
+    marginTop: 12,
+  },
+  openRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+  openRowText: {
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
+    color: Colors.primary,
+  },
+  openRowChevron: {
+    width: 14,
+    height: 14,
   },
 });

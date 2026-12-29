@@ -2,7 +2,7 @@ import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
-import { Colors, FontSize, FontWeight, Space } from '@/src/theme';
+import { Colors, FontWeight } from '@/src/theme';
 
 export type TabKey = 'home' | 'search' | 'lotteries' | 'settings';
 
@@ -25,7 +25,7 @@ interface TabBarProps {
 export function TabBar({ active, onTabPress }: TabBarProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Space.x4) }]} accessibilityRole="tabbar">
+    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityRole="tabbar">
       {TAB_ORDER.map((key) => {
         const icon = TAB_ICONS[key];
         const isActive = key === active;
@@ -63,27 +63,29 @@ export function TabBar({ active, onTabPress }: TabBarProps) {
 }
 
 const styles = StyleSheet.create({
+  /* 标签栏（设计 40:4231: 375×60，图标 28×28 @y8，标签区 16h @y36，上下各 8） */
   bar: {
     flexDirection: 'row',
     backgroundColor: Colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.border,
-    paddingTop: Space.x4,
+    paddingTop: 8,
+    paddingBottom: 8,
   },
   item: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Space.x2,
-    paddingVertical: Space.x3,
     // 点击区 ≥ 44pt
-    minHeight: 56,
+    minHeight: 44,
   },
   icon: {
-    width: 24,
-    height: 24,
+    width: 28,
+    height: 28,
   },
   label: {
-    fontSize: FontSize.sm,
+    fontSize: 12,
+    lineHeight: 11,
+    height: 16,
   },
 });

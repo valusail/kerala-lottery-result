@@ -3,16 +3,20 @@ import { View, Text, Pressable, ScrollView, RefreshControl, StyleSheet } from 'r
 import { router } from 'expo-router';
 
 import { PageHeader } from '@/src/components/PageHeader';
-import { LotteryBadge } from '@/src/components/LotteryCard';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { useLotteries } from '@/src/hooks/useLotteries';
-import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
-import { formatINRCompact } from '@/src/utils/format';
+import { Colors, FontWeight } from '@/src/theme';
+import { formatINRCompact, formatDrawTime, todayWeekdayInBusinessTz } from '@/src/utils/format';
 
 import type { LotteryMeta } from '@/src/api/ts/result';
 
-/** Lotteries tab：彩种中心。顶部 Weekly/Bumper 分类切换 + 星期分组 + 彩种卡片。 */
+/**
+ * Lotteries tab：彩种中心（设计 40:4138）。
+ * 页头（带投影）→ 标题区（Kerala State Lotteries 20/700 + 副题 12/400 #5E6662）
+ * → Weekly/Bumper 分类分段卡（白底 r12 + 1px 描边，选中列 14/600 绿字 + 底部 2px #075B49 指示线）
+ * → 彩种卡列表（351×170 r12 白卡，当日卡右端"Draws today"绿胶囊，其余卡为灰时间胶囊）。
+ */
 export default function HistoryScreen() {
   const [category, setCategory] = useState<'weekly' | 'bumper'>('weekly');
   const { data: lotteries, isLoading, isError, refetch, isRefetching } = useLotteries();
@@ -20,10 +24,12 @@ export default function HistoryScreen() {
   const weekly = lotteries?.filter((m) => m.category === 'weekly') ?? [];
   const bumpers = lotteries?.filter((m) => m.category === 'bumper') ?? [];
   const active = category === 'weekly' ? weekly : bumpers;
+  const todayWeekday = todayWeekdayInBusinessTz();
 
   return (
     <View style={styles.screen}>
-      <PageHeader />
+      {/* 设计 40:4138 页头为 0/1 r2 #000@10% 投影（40:4266），非 1px 灰线 */}
+      <PageHeader withHeaderShadow />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
@@ -38,16 +44,48 @@ export default function HistoryScreen() {
         <Text style={styles.subtitle}>Browse weekly draws and annual bumpers</Text>
 
         <View style={styles.categoryTabs}>
-          <CategoryTab
-            label={`Weekly Draws (${weekly.length})`}
-            isOn={category === 'weekly'}
-            onPress={() => setCategory('weekly')}
-          />
-          <CategoryTab
-            label={`Bumper Draws (${bumpers.length})`}
-            isOn={category === 'bumper'}
-            onPress={() => setCategory('bumper')}
-          />
+          <View style={styles.categoryTab}>
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: category === 'weekly' }}
+              style={styles.tabBtn}
+              onPress={() => setCategory('weekly')}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  {
+                    color: category === 'weekly' ? Colors.primary : Colors.muted,
+                    fontWeight: category === 'weekly' ? FontWeight.semibold : FontWeight.medium,
+                  },
+                ]}
+              >
+                Weekly Draws({weekly.length})
+              </Text>
+            </Pressable>
+            {category === 'weekly' ? <View style={styles.tabIndicator} /> : null}
+          </View>
+          <View style={styles.categoryTab}>
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: category === 'bumper' }}
+              style={styles.tabBtn}
+              onPress={() => setCategory('bumper')}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  {
+                    color: category === 'bumper' ? Colors.primary : Colors.muted,
+                    fontWeight: category === 'bumper' ? FontWeight.semibold : FontWeight.medium,
+                  },
+                ]}
+              >
+                Bumper Draws({bumpers.length})
+              </Text>
+            </Pressable>
+            {category === 'bumper' ? <View style={styles.tabIndicator} /> : null}
+          </View>
         </View>
 
         {isLoading ? (
@@ -66,23 +104,14 @@ export default function HistoryScreen() {
             }
           />
         ) : (
-          <WeekGroups meta={active} />
+          <View style={styles.cards}>
+            {active.map((meta) => (
+              <MetaCard key={meta.code} meta={meta} todayWeekday={todayWeekday} />
+            ))}
+          </View>
         )}
       </ScrollView>
     </View>
-  );
-}
-
-function CategoryTab({ label, isOn, onPress }: { label: string; isOn: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: isOn }}
-      style={styles.categoryTab}
-      onPress={onPress}
-    >
-      <Text style={[styles.categoryTabText, { color: isOn ? Colors.white : Colors.text }]}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -96,159 +125,299 @@ const WEEK_NAMES: Record<number, string> = {
   7: 'Sunday',
 };
 
-function WeekGroups({ meta }: { meta: LotteryMeta[] }) {
-  const byWeekday = new Map<number, LotteryMeta[]>();
-  const undated: LotteryMeta[] = [];
-  for (const m of meta) {
-    if (m.drawWeekday) {
-      const arr = byWeekday.get(m.drawWeekday) ?? [];
-      arr.push(m);
-      byWeekday.set(m.drawWeekday, arr);
-    } else {
-      undated.push(m);
-    }
-  }
-  return (
-    <View style={styles.groups}>
-      {[1, 2, 3, 4, 5, 6, 7].map((weekday) => {
-        const group = byWeekday.get(weekday);
-        if (!group) return null;
-        return (
-          <View key={weekday} style={styles.weekGroup}>
-            <Text style={styles.weekLabel}>{WEEK_NAMES[weekday]}</Text>
-            {group.map((m) => (
-              <LotteryMetaCard
-                key={m.code}
-                meta={m}
-                onPress={() => router.push({ pathname: '/lottery-history', params: { code: m.code } })}
-              />
-            ))}
-          </View>
-        );
-      })}
-      {undated.length > 0 ? (
-        <View style={styles.weekGroup}>
-          <Text style={styles.weekLabel}>Other</Text>
-          {undated.map((m) => (
-            <LotteryMetaCard
-              key={m.code}
-              meta={m}
-              onPress={() => router.push({ pathname: '/lottery-history', params: { code: m.code } })}
-            />
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function LotteryMetaCard({ meta, onPress }: { meta: LotteryMeta; onPress: () => void }) {
+/**
+ * 彩种卡（40:4149, 351×170 r12 白底 1px #000@10%）：
+ * 信息区 10 内边距（40:4151, 331×150）——顶行(星期徽章+星期 左 / 时间或"Draws today"胶囊 右, 24h, 行间距 10)
+ * → 名称 20/700 + 马拉雅拉姆副名 12/400 + 奖金额/票面价双胶囊（40:4162, 行间距 8）
+ * → 分割线 #000@10% → 底行"Weekly Draw · 3:00 PM" 12/400 左 + "View Details ›" 12/600 主色 右。
+ */
+function MetaCard({ meta, todayWeekday }: { meta: LotteryMeta; todayWeekday: number }) {
+  const timeLabel = formatDrawTime(meta.drawTime ?? null);
+  const isToday = meta.drawWeekday === todayWeekday;
   return (
     <Pressable
       accessibilityRole="button"
-      style={({ pressed }) => [styles.metaCard, pressed && { backgroundColor: Colors.surfaceTint }]}
-      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && { opacity: 0.96 }]}
+      onPress={() => router.push({ pathname: '/lottery-history', params: { code: meta.code } })}
     >
-      <View style={styles.metaTop}>
-        <LotteryBadge code={meta.shortCode} size={44} />
-        <View style={styles.metaInfo}>
-          <Text style={styles.metaName}>{meta.name}</Text>
-          {meta.drawWeekday ? <Text style={styles.metaWeek}>{WEEK_NAMES[meta.drawWeekday]}</Text> : null}
+      <View style={styles.cardInfo}>
+        <View style={styles.cardTopGroup}>
+          <View style={styles.cardTopRow}>
+            <View style={styles.weekRow}>
+              <View style={styles.weekBadge}>
+                <Text style={styles.weekBadgeText}>{meta.shortCode}</Text>
+              </View>
+              <Text style={styles.weekName}>{meta.drawWeekday ? WEEK_NAMES[meta.drawWeekday] : ''}</Text>
+            </View>
+            {isToday ? (
+              <View style={styles.todayPill}>
+                <View style={styles.todayDot} />
+                <Text style={styles.todayText}>Draws today</Text>
+              </View>
+            ) : timeLabel ? (
+              <View style={styles.timePill}>
+                <Text style={styles.timeText}>{timeLabel}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.cardMid}>
+            <Text style={styles.name} numberOfLines={1}>
+              {meta.name}
+            </Text>
+            <Text style={styles.nameMl} numberOfLines={1}>
+              {meta.malayalamName ?? ''}
+            </Text>
+            <View style={styles.chipRow}>
+              {meta.firstPrize ? (
+                <View style={styles.prizeChip}>
+                  <Text style={styles.prizeChipText}>1st Prize · {formatINRCompact(meta.firstPrize)}</Text>
+                </View>
+              ) : null}
+              {meta.ticketPrice ? (
+                <View style={styles.ticketChip}>
+                  <Text style={styles.ticketChipText}>Ticket {formatINRCompact(meta.ticketPrice)}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.cardBottomRow}>
+          <Text style={styles.bottomMeta}>
+            {meta.category === 'weekly' ? 'Weekly Draw' : 'Bumper Draw'}
+            {timeLabel ? ` · ${timeLabel}` : ''}
+          </Text>
+          <Text style={styles.viewDetails}>
+            View Details <Text style={styles.chevron}>›</Text>
+          </Text>
         </View>
       </View>
-      {meta.firstPrize ? <Text style={styles.metaPrize}>1st Prize · {formatINRCompact(meta.firstPrize)}</Text> : null}
-      {meta.ticketPrice ? <Text style={styles.metaSub}>Ticket {formatINRCompact(meta.ticketPrice)}</Text> : null}
-      <Text style={styles.viewDetails}>View Details</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
-  content: { paddingVertical: Space.x6, gap: Space.x6 },
+  content: { paddingBottom: 12 },
+  /* 标题区（40:4139: 334 宽 @ x=12，页头底 → 标题 15px；标题 20/700，副题 12/400 #5E6662 行距 10） */
   title: {
-    fontSize: FontSize.xl,
+    fontSize: 20,
+    lineHeight: 20,
     fontWeight: FontWeight.bold,
     color: Colors.text,
-    marginHorizontal: Space.x8,
+    marginHorizontal: 12,
+    marginTop: 15,
   },
   subtitle: {
-    fontSize: FontSize.md,
+    fontSize: 12,
+    lineHeight: 14,
     color: Colors.muted,
-    marginHorizontal: Space.x8,
-    marginTop: -Space.x4,
+    marginHorizontal: 12,
+    marginTop: 10,
   },
+  /* 分类分段卡（40:4142/4143: 351×44 @ x=12 白底 r12 1px 描边；内容高 42（border-box 44），
+     选中列 tabBtn 40h 居中，指示线 116×2 #075B49 贴底） */
   categoryTabs: {
     flexDirection: 'row',
-    marginHorizontal: Space.x8,
+    height: 42,
     backgroundColor: Colors.surface,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.borderSoft,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.strokeSoft,
     overflow: 'hidden',
+    marginHorizontal: 12,
+    marginTop: 14,
   },
   categoryTab: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: Space.x5,
+    justifyContent: 'center',
   },
-  categoryTabText: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
+  tabBtn: {
+    paddingVertical: 13,
+    paddingHorizontal: 27,
   },
-  groups: {
-    gap: Space.x6,
-    marginHorizontal: Space.x8,
+  tabText: {
+    fontSize: 14,
+    lineHeight: 14,
+    fontWeight: FontWeight.medium,
   },
-  weekGroup: {
-    gap: Space.x4,
+  /* 指示线（40:4340: 116×2 #075B49 贴底；设计 x=40，列内容左 13 → 列内 left 27） */
+  tabIndicator: {
+    position: 'absolute',
+    left: 27,
+    bottom: 0,
+    width: 116,
+    height: 2,
+    backgroundColor: Colors.primary,
   },
-  weekLabel: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.bold,
-    color: Colors.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  /* 卡片列表（40:4149/4177/4204: 351×170 @ x=12，卡间距 12） */
+  cards: {
+    marginHorizontal: 12,
+    marginTop: 14,
   },
-  metaCard: {
+  card: {
     backgroundColor: Colors.surface,
-    borderRadius: Radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.borderSoft,
-    padding: Space.x6,
-    gap: Space.x3,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.strokeSoft,
+    height: 170,
+    marginBottom: 12,
+    overflow: 'hidden',
   },
-  metaTop: {
+  /* 信息区（40:4151: 331×150 @ 卡内 10,10） */
+  cardInfo: {
+    margin: 10,
+    height: 150,
+  },
+  /* 顶组（40:4152: 顶行 24h + 中部 78h，行间距 10） */
+  cardTopGroup: {
+    marginBottom: 12,
+  },
+  cardTopRow: {
+    height: 24,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.x5,
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
-  metaInfo: {
-    flex: 1,
-    gap: 2,
+  weekRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  metaName: {
-    fontSize: FontSize.lg,
+  /* 星期徽章（40:4155: 24×24 r4 #FBC64E，缩写 11.14/600 居中） */
+  weekBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    backgroundColor: Colors.badgeBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weekBadgeText: {
+    fontSize: 11.14,
     fontWeight: FontWeight.semibold,
     color: Colors.text,
+    includeFontPadding: false,
   },
-  metaWeek: {
-    fontSize: FontSize.sm,
+  weekName: {
+    fontSize: 12,
+    lineHeight: 14,
+    color: Colors.text,
+    marginLeft: 6,
+  },
+  /* "Draws today" 胶囊（40:4158: 99×24 r12 #E8F3EB，点 4×4 #075B49 + 12/400 lh11 主色，间距 4） */
+  todayPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.surfaceTint,
+    paddingHorizontal: 10,
+  },
+  todayDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.primary,
+    marginRight: 4,
+  },
+  todayText: {
+    fontSize: 12,
+    lineHeight: 11,
+    color: Colors.primary,
+  },
+  /* 非当日时间胶囊（40:4186: 灰 #5F5F5F@9% r12，12/400 lh11 #5E6662） */
+  timePill: {
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(95,95,95,0.09)',
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+  },
+  timeText: {
+    fontSize: 12,
+    lineHeight: 11,
     color: Colors.muted,
   },
-  metaPrize: {
-    fontSize: FontSize.md,
+  /* 名称区（40:4162: 名称列(20/700 lh24 + 马拉雅拉姆 12/400 间距 8) + 双胶囊行(40:4166, 左对齐, 间距 6)，行间距 8，整体 78h） */
+  cardMid: {},
+  name: {
+    fontSize: 20,
+    lineHeight: 24,
     fontWeight: FontWeight.bold,
-    color: '#92470D',
+    color: Colors.text,
   },
-  metaSub: {
-    fontSize: FontSize.sm,
+  nameMl: {
+    fontSize: 12,
+    lineHeight: 14,
+    color: Colors.muted,
+    marginTop: 8,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    height: 24,
+    marginTop: 8,
+  },
+  /* 奖金额胶囊（40:4167: 122×24 r6 #FEF3C7，12/500 lh14 #92460D，padding 5/8） */
+  prizeChip: {
+    borderRadius: 6,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  prizeChipText: {
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: FontWeight.medium,
+    color: '#92460D',
+  },
+  /* 票面价胶囊（40:4169: 77×24 r6 #F2F2F2，12/500 lh14 #5E6662） */
+  ticketChip: {
+    borderRadius: 6,
+    backgroundColor: '#F2F2F2',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginLeft: 6,
+  },
+  ticketChipText: {
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: FontWeight.medium,
+    color: Colors.muted,
+  },
+  /* 卡内分割线（40:4171: 1px #000@10%，上方 12、下方 11 到顶行/底行） */
+  divider: {
+    height: 1,
+    backgroundColor: Colors.strokeSoft,
+    marginBottom: 11,
+  },
+  /* 底行（40:4172: "Weekly Draw · 3:00 PM" 12/400 lh14 #5E6662 左；"View Details" 12/600 lh14 主色 + 4×7 chevron，右） */
+  cardBottomRow: {
+    height: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bottomMeta: {
+    fontSize: 12,
+    lineHeight: 14,
     color: Colors.muted,
   },
   viewDetails: {
-    fontSize: FontSize.sm,
+    fontSize: 12,
+    lineHeight: 14,
     fontWeight: FontWeight.semibold,
     color: Colors.primary,
-    marginTop: Space.x2,
+  },
+  chevron: {
+    fontSize: 14,
+    fontWeight: FontWeight.medium,
+    color: Colors.primary,
   },
 });
