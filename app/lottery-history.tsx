@@ -1,12 +1,17 @@
 import { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, TextInput, ScrollView, StyleSheet, RefreshControl } from 'react-native';
-import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 
 import { Images } from '@/src/assets/images';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { PageNavBar } from '@/src/components/PageNavBar';
+import {
+  UploadedHistoryChevron,
+  UploadedHistoryCopy,
+  UploadedHistoryTrophy,
+} from '@/src/components/UploadedHistoryIcons';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
 import { Toast } from '@/src/lib/toast';
@@ -25,7 +30,6 @@ function copyText(value: string, label = 'Copied'): void {
 
 /** 单彩种历史开奖列表（设计 40:3992）：导航 + 金色概览卡 + 搜索 + 结果卡列表。 */
 export default function LotteryHistoryScreen() {
-  const canGoBack = useCanGoBack();
   const { code } = useLocalSearchParams<{ code?: string }>();
   const { data: lotteries } = useLotteries();
   const meta = lotteries?.find((m) => m.code === code) ?? lotteries?.find((m) => m.shortCode === code);
@@ -59,7 +63,7 @@ export default function LotteryHistoryScreen() {
         align="left"
         title={`${meta?.name ?? code ?? 'Draws'} · ${latest?.drawNo ?? code}`}
         subtitle={[weekday, `${drawsCount} Draws`].filter(Boolean).join(' · ')}
-        onBack={() => (canGoBack ? router.back() : router.navigate('/history'))}
+        onBack={() => router.replace('/history')}
         right={
           <View style={styles.navStarBox}>
             <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />
@@ -87,7 +91,9 @@ export default function LotteryHistoryScreen() {
         >
           {/* 金色概览卡（40:4080）：整图底 351×80 + 左侧 1st Prize / 右侧 时间+票面 */}
           <View style={styles.goldCard}>
-            <Image source={Images.historyGoldBg} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <View style={styles.goldCardBackground} pointerEvents="none">
+              <Image source={Images.historyGoldBg} style={styles.goldCardImage} resizeMode="stretch" />
+            </View>
             <View style={styles.goldContent}>
               <View>
                 <Text style={styles.goldKicker}>1st Prize</Text>
@@ -161,12 +167,16 @@ function HistoryCard({ item, onOpen, onCopy }: { item: ResultSummary; onOpen: ()
       <View style={styles.prizeBlock}>
         <View style={styles.prizeRow}>
           <View style={styles.trophyPill}>
-            <Image source={Images.historyTrophyMini} style={styles.trophyPillIcon} resizeMode="contain" />
+            <View style={styles.trophyPillIcon}>
+              <UploadedHistoryTrophy />
+            </View>
             <Text style={styles.trophyPillText}>1st Prize</Text>
           </View>
           <View style={styles.prizeRowSpacer} />
           <View style={styles.copyPill}>
-            <Image source={Images.historyCopy} style={styles.copyPillIcon} resizeMode="contain" />
+            <View style={styles.copyPillIcon}>
+              <UploadedHistoryCopy />
+            </View>
             <Text style={styles.copyPillText}>Copy</Text>
             <Pressable
               accessibilityRole="button"
@@ -187,7 +197,7 @@ function HistoryCard({ item, onOpen, onCopy }: { item: ResultSummary; onOpen: ()
       <View style={styles.divider} />
       <Pressable accessibilityRole="button" style={styles.openRow} onPress={onOpen}>
         <Text style={styles.openRowText}>View Full Results &amp; Breakdown</Text>
-        <Image source={Images.chevronRightGreen} style={styles.openRowChevron} resizeMode="contain" />
+        <UploadedHistoryChevron />
       </Pressable>
     </View>
   );
@@ -215,14 +225,22 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: Space.x6,
-    paddingTop: Space.x8,
+    paddingTop: 14,
     paddingBottom: Space.x12,
   },
   /* 金色概览卡 */
   goldCard: {
+    position: 'relative',
     height: 80,
     borderRadius: Radius.lg,
     overflow: 'hidden',
+  },
+  goldCardBackground: {
+    ...StyleSheet.absoluteFill,
+  },
+  goldCardImage: {
+    width: '100%',
+    height: '100%',
   },
   goldContent: {
     position: 'absolute',

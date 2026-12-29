@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
+import { UploadedDownArrow } from '@/src/components/UploadedArrows';
 
 interface PageHeaderProps {
   /** 语言文案（默认 English）。点击触发 onLanguagePress。 */
@@ -53,7 +54,7 @@ export function PageHeader({
         >
           <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
           <Text style={styles.langText}>{language}</Text>
-          <Image source={Images.chevronDown} style={styles.chevron} resizeMode="contain" />
+          <UploadedDownArrow style={styles.chevron} />
         </Pressable>
       </View>
       {withDivider ? <View style={styles.divider} /> : null}

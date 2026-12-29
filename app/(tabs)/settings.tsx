@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Images } from '@/src/assets/images';
 import { PageHeader } from '@/src/components/PageHeader';
+import { UploadedRightArrow } from '@/src/components/UploadedArrows';
 import { Switch } from '@/src/components/Switch';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
@@ -24,7 +25,8 @@ const DISCLAIMER =
  */
 export default function SettingsScreen() {
   const [appearance, setAppearance] = useState<Appearance>('system');
-  const [alertsOn, setAlertsOn] = useState(false);
+  // 40:3398 is the default Settings frame and shows the alert switch enabled.
+  const [alertsOn, setAlertsOn] = useState(true);
 
   useEffect(() => {
     (async () => {
@@ -33,7 +35,7 @@ export default function SettingsScreen() {
         AsyncStorage.getItem(ALERTS_KEY).catch(() => null),
       ]);
       if (a === 'light' || a === 'dark' || a === 'system') setAppearance(a);
-      if (al === '1') setAlertsOn(true);
+      if (al === '1' || al === '0') setAlertsOn(al === '1');
     })();
   }, []);
 
@@ -55,7 +57,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.screen}>
-      <PageHeader withDivider />
+      <PageHeader withHeaderShadow />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Settings</Text>
 
@@ -67,7 +69,8 @@ export default function SettingsScreen() {
             </View>
             <View style={styles.rowInfo}>
               <Text style={styles.rowLabel}>Draw alerts</Text>
-              <Text style={styles.rowSub}>{alertsOn ? 'On' : 'Off'}</Text>
+              {/* The Figma sample keeps this supporting copy as "Off" in both switch states. */}
+              <Text style={styles.rowSub}>Off</Text>
             </View>
             <Switch value={alertsOn} onValueChange={toggleAlerts} accessibilityLabel="Draw alerts" />
           </View>
@@ -117,7 +120,7 @@ export default function SettingsScreen() {
               <Text style={styles.rowLabel}>Official Kerala Lottery website</Text>
               <Text style={styles.rowSub}>Verify any result before claiming a prize</Text>
             </View>
-            <Image source={Images.chevronRightMuted} style={styles.chevron} resizeMode="contain" />
+            <UploadedRightArrow style={styles.chevron} />
           </View>
         </Pressable>
 
@@ -136,7 +139,7 @@ export default function SettingsScreen() {
               <Text style={styles.rowLabel}>Privacy policy</Text>
               <Text style={styles.rowSub}>What this app stores and sends</Text>
             </View>
-            <Image source={Images.chevronRightMuted} style={styles.chevron} resizeMode="contain" />
+            <UploadedRightArrow style={styles.chevron} />
           </View>
         </Pressable>
 
@@ -189,7 +192,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: Space.x6,
+    paddingVertical: 11,
     paddingHorizontal: Space.x6,
   },
   iconBox: {

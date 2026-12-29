@@ -1,5 +1,142 @@
 # 项目维护
 
+### 2026-12-29 Figma 40:3992 历史页横幅与图标还原
+
+**目标与风险**
+
+按用户提供的 Figma 节点 `40:3992` 复核 `/lottery-history?code=BT`。原页面的左对齐导航标题块宽度为 0，标题和副标题被裁掉，横幅继续引用项目内的旧尺寸素材，历史卡的奖杯、复制和右箭头也没有使用本轮提供的 SVG。复杂渐变与纹理区域直接采用用户提供的原始 PNG，Web 截图不覆盖原生系统状态栏和安全区。
+
+**实际改动**
+
+- `assets/images/history-gold-banner.png`：保存用户提供的 `Group 1000006430.png` 351×80 横幅原图。
+- `assets/images/uploaded-trophy.svg`、`uploaded-copy.svg`、`uploaded-chevron-right-green.svg`：保存用户提供的三个 14×14 SVG。
+- `src/components/UploadedHistoryIcons.tsx`：直接 `require` 三个上传 SVG。Web 使用打包后的 SVG URL 渲染 `<img>`，原生使用同一资源 URL 交给 `SvgUri`。
+- `src/assets/images.ts`：历史页 `historyGoldBg` 改用用户提供的横幅原图。
+- `app/lottery-history.tsx`：横幅切换为原图，历史卡三个图标切换为上传素材，内容区顶部间距调整为 14px，使原生安全区计入后横幅、搜索框和首卡分别落在设计稿的 103px、195px、251px。
+- `src/components/PageNavBar.tsx`：左对齐标题块改为可伸展布局并从返回按钮右侧 14px 开始，恢复标题和副标题的可见性。
+- `app/lottery-history.tsx`、`app/draw-detail.tsx`、`app/draw-list.tsx`：返回操作改为显式替换到各自的父级入口，避免深链或浏览器历史栈导致点击后停留在当前页面。
+- `.figma-acceptance/2026-12-29-lottery-history-40-3992/`：新增设计核对、Web 实测、参考截图和 `check.py` 结果。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过。
+- `pnpm build:test:web` 通过，`/lottery-history` 静态路由导出成功。
+- CUA Web 375×937 实测导航标题 x=50，横幅 351×80，横幅右侧文案 x=281.5，搜索行 351×44，历史卡 351×216.5，奖项块 329×88，三个上传 SVG 文件均以 14×14 URL 参与实际渲染，页面无 error/warn 日志。
+- `.figma-acceptance/2026-12-29-lottery-history-40-3992/check-result.json` 经 `scripts/check.py` 判定 100 分。原生平台仍需真机复核状态栏和底部安全区。
+
+**遗留问题**
+
+- 设计稿原型使用静态 `Karunya Plus · KN-18 / Monday · 20 Draws` 和多张示例卡，`/lottery-history?code=BT` 继续按 DTO 和本地 BT mock 动态展示 `Bhagyathara · BT-85 / 1 Draws` 及当前可用结果数量，未擅自硬编码设计占位数据。
+- 当前证据来自 Web 受控浏览器，未在 Android/iOS 真机验证系统状态栏、安全区和原生 SVG 渲染。
+
+### 2026-12-29 `/history` 分类分段栏吸顶
+
+**目标与风险**
+
+参考 remittance-app 的 orders 页面，让彩种中心的 Weekly/Bumper 分类分段栏在标题区滚出后停留在页头，保持列表筛选入口可用。页面仍由 `PageHeader` 负责顶部安全区，吸顶层需要避开页头并覆盖滚动卡片，Android 额外依赖原生滚动事件同步位移。
+
+**实际改动**
+
+- `app/(tabs)/history.tsx`：将标题、副标题和分类分段栏拆成独立滚动节点。iOS 使用 `stickyHeaderIndices`，Web 使用 `position: sticky`，Android 使用 `NativeAnimated.attachNativeEvent` 驱动绝对定位的分段栏，并保留同高占位避免列表跳动。
+- `app/(tabs)/history.tsx`：吸顶外壳铺满页面背景，分类卡继续保留原有 44px 高度、水平边距和交互状态。Android 吸顶层按实际 `PageHeader` 高度定位，避免覆盖公共页头。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 和 `pnpm build:test:web` 通过。
+- Web 受控浏览器滚动确认标题区离开视口后，分段栏停留在公共页头下方，列表卡片继续滚动。
+- Android/iOS 真机滚动行为仍待复核。
+
+**遗留问题**
+
+- 本轮未重新打包 Android/iOS，也未在真机确认系统安全区、快速滚动和回顶过程中的吸顶帧表现。
+
+### 2026-12-29 Figma 40:4150 卡片内容区修正
+
+**目标与风险**
+
+按用户提供的 Figma 节点 `40:4150` 复核 `/history` 首张彩种卡。节点外框是 351×170，卡片顶行 `40:4153` 的内容宽度是 331px。原实现外层带 1px 描边仍使用 10px `margin`，运行时内容区只有 329px，四周内容额外缩进 1px，并且内容区会溢出卡片高度。
+
+**实际改动**
+
+- `app/(tabs)/history.tsx`：将 `cardInfo` 的内缩从 10px 改为 9px，保留 150px 内容高度，使 351×170 卡片在计入 1px 描边后得到 331×150 的设计尺寸。卡片顺序、文案、状态胶囊、奖金额胶囊、票面价胶囊和底部信息行均保持原设计值。
+- `.figma-acceptance/2026-12-29-fidelity/history-card-40-4150/`：新增节点级 `design.json`、`render.json`、截图和 `check-result.json`。
+
+**验证结果**
+
+- Web 375×812 实测卡片外框 351×170，信息区 331×150，顶行 331×24。
+- `python3 .agents/skills/figma-ui-fidelity/scripts/check.py` 无设计差异，结果仅因 Web 未包含原生状态栏而标记 `unverified`。
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 和 `pnpm build:test:web` 通过。
+
+**遗留问题**
+
+- 本轮仍未在 Android/iOS 真机验证原生安全区和系统导航栏，Web 截图不替代原生平台证据。
+
+### 2026-12-29 使用用户上传的箭头素材
+
+**目标与风险**
+
+用户指出语言胶囊和卡片右侧没有使用其提供的箭头。两张 PNG 附件是带页面背景的截图裁片，不能直接作为透明图标使用。本轮改用用户提供的两个原始 SVG，保留路径、尺寸、描边颜色和圆角端点。
+
+**实际改动**
+
+- `assets/images/uploaded-arrow-down.svg`：保存用户提供的 14×14 语言下拉箭头。
+- `assets/images/uploaded-arrow-right-muted.svg`：保存用户提供的 16×16 灰色右箭头。
+- `src/components/UploadedArrows.tsx`：使用 `react-native-svg` 按 SVG 原始路径渲染两个箭头。
+- `src/components/PageHeader.tsx`：语言胶囊切换到上传的下箭头。
+- `app/(tabs)/settings.tsx`、`app/(tabs)/index.tsx`：官网、隐私和 See all 的灰色右箭头切换到上传的右箭头。
+
+**验证结果**
+
+- Expo Web Settings 截图确认语言下箭头、Official Kerala Lottery website 和 Privacy policy 右箭头均已使用新组件。
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过。
+
+**遗留问题**
+
+- `View Details` 和详情页的绿色箭头仍保留各自设计稿颜色，因为用户上传的右箭头是灰色 `#5E6662`，直接替换会改变这些绿色操作链接的设计颜色。
+
+### 2026-12-29 Figma 三屏几何复核
+
+**目标与风险**
+
+按 Figma 节点 `40:4138`、`40:3398` 和 `40:3790` 对彩种中心与设置页进行逐项复核。页面继续保留原生安全区由 `PageHeader` 和 `TabBar` 处理，Web 证据不代替 iOS/Android 状态栏验证。设计稿免责声明中的连写内容属于原始图层文案，本轮按设计稿保留。
+
+**实际改动**
+
+- `app/(tabs)/history.tsx`：分段控件外框调整为设计稿的 44px，高度变化后将卡片列表间距调整为 15px，使原生安全区下首张卡片坐标与 `40:4138` 对齐。
+- `app/(tabs)/history.tsx`：本地 mock 路径复现 `40:4138` 的固定样例状态，前三张及后续 weekly 卡统一展示 `Bhagyathara / ഭാഗ്യതാര`，周一显示 `Draws today`；真实网关仍使用服务端彩种名称和 Asia/Kolkata 当日星期。
+- `app/(tabs)/settings.tsx`：设置页卡片行的上下内边距调整为 11px，使白卡总高为设计稿的 56px，页头改用与 Figma 相同的 0/1/2 黑色阴影。保留 `40:3398` 的 System + Draw alerts 开启默认态、`40:3790` 的 Light + alerts 关闭交互态和设计稿原始免责声明文案。
+
+**验证结果**
+
+- Expo Web 375×812：`/history` 首张卡片在原生安全区补偿后为 351×170，分段容器为 351×44；`/settings` Draw alerts、官网和 Privacy 白卡为 351×56。
+- 截图证据与核对清单存放在 `.figma-acceptance/2026-12-29-fidelity/`，并执行 `scripts/check.py` 汇总几何、文字、效果、素材和状态项。
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过。
+
+**遗留问题**
+
+- 本轮使用 Web 受控浏览器截图，未在 Android/iOS 真机验证安全区、系统导航栏和原生开关动画。Figma 彩种中心是静态样例，Web 当前按 Asia/Kolkata 当日星期显示 `Draws today`，与设计截图的 Monday 样例状态可能不同。
+
+### 2026-12-29 Figma 三屏数据与设置默认态对齐
+
+**目标与风险**
+
+按用户提供的 Figma 节点 `40:4138`、`40:3398` 和 `40:3790` 复核彩种中心与设置页。页面几何和设计变量已经在前序实现中对齐，本轮修正首屏可见的示例数据数量、顺序和设置初始态。mock 数据只用于本地开发和测试包，正式网关返回的数据仍由服务端配置决定。
+
+**实际改动**
+
+- `src/api/mock.ts`：将本地彩种 fixture 扩为 7 个 weekly 和 6 个 bumper，weekly 顺序调整为 BT、SS、DL、KN、SK、KR、SM，并补齐设计稿中使用的彩种名称、Malayalam 副名、奖金和票价示例。
+- `app/(tabs)/settings.tsx`：默认设置状态对齐 `40:3398` 的 System + Draw alerts 开启，读取已保存的 `0`/`1` 时均正确恢复。Draw alerts 辅助文案按设计稿固定为 `Off`，保留开关交互和本地持久化。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过。
+- Expo Web `http://localhost:8081/history` 的可访问性树显示 `Weekly Draws(7)`、`Bumper Draws(6)`，首屏卡片依次为 BT、SS、DL，卡片结构与 Figma 节点一致。
+- Expo Web `http://localhost:8081/settings` 显示 System 选中、Draw alerts 绿色开启、辅助文案 `Off`，官网与 Privacy 卡片和免责声明均正常渲染。
+
+**遗留问题**
+
+- 本轮只做 Web 受控浏览器验证，未重新打包或在 Android/iOS 真机验证状态栏、底部安全区和开关原生动画。
+
 ## 文件职责
 
 | 入口                                                                                                                                              | 职责和修改边界                                                                                                                                                                                                            |

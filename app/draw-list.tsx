@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, ScrollView, TextInput, RefreshControl, StyleSheet } from 'react-native';
-import { router, useCanGoBack } from 'expo-router';
+import { router } from 'expo-router';
 
 import { Images } from '@/src/assets/images';
 import { TimeFilterPicker } from '@/src/components/TimeFilterPicker';
@@ -38,7 +38,6 @@ const STATUS_TABS: { key: string; label: string; status?: ResultStatus }[] = [
 const M = 12; // 内容左右边距（375 屏，内容 351 → 各 12）
 
 export default function DrawListScreen() {
-  const canGoBack = useCanGoBack();
   const { data: lotteries } = useLotteries();
   const results = useResults({ pageSize: 50 });
   const [lotCode, setLotCode] = useState<string | null>(null);
@@ -98,7 +97,7 @@ export default function DrawListScreen() {
   return (
     <View style={styles.screen}>
       {/* Result 导航（160:773）：状态栏避让 + chevron 24 @x12 + 居中标题 Result 16/600 */}
-      <PageNavBar title="Result" onBack={() => (canGoBack ? router.back() : router.navigate('/'))} />
+      <PageNavBar title="Result" onBack={() => router.replace('/')} />
 
       <ScrollView
         contentContainerStyle={styles.content}

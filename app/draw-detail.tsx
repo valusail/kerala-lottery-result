@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
-import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { CardSkeleton } from '@/src/components/Skeleton';
 import { ErrorState } from '@/src/components/EmptyState';
@@ -12,7 +12,6 @@ import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatDateDDMMYYYY, formatDrawTime } from '@/src/utils/format';
 
 export default function DrawDetailScreen() {
-  const canGoBack = useCanGoBack();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const resultId = id ?? null;
   const detail = useResultDetail(resultId);
@@ -37,7 +36,7 @@ export default function DrawDetailScreen() {
       {/* 顶部导航（23:201）：状态栏避让 + chevron 24 + 居中标题 "Name · CODE" 16/600 */}
       <PageNavBar
         title={d ? `${d.lotteryName} · ${d.drawNo}` : undefined}
-        onBack={() => (canGoBack ? router.back() : router.navigate('/draw-list'))}
+        onBack={() => router.replace('/draw-list')}
       />
 
       {detail.isLoading ? (

@@ -1,5 +1,14 @@
-import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, RefreshControl, StyleSheet } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  Animated as NativeAnimated,
+  Platform,
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  RefreshControl,
+  StyleSheet,
+} from 'react-native';
 import { router } from 'expo-router';
 
 import { PageHeader } from '@/src/components/PageHeader';
@@ -8,8 +17,13 @@ import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { Colors, FontWeight } from '@/src/theme';
 import { formatINRCompact, formatDrawTime, todayWeekdayInBusinessTz } from '@/src/utils/format';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { LotteryMeta } from '@/src/api/ts/result';
+
+const CATEGORY_HEADER_HEIGHT = 44;
+const INITIAL_INTRO_HEIGHT = 15 + 20 + 10 + 14 + 14;
+const INITIAL_PAGE_HEADER_HEIGHT = 60;
 
 /**
  * Lotteries tab：彩种中心（设计 40:4138）。
@@ -18,20 +32,79 @@ import type { LotteryMeta } from '@/src/api/ts/result';
  * → 彩种卡列表（351×170 r12 白卡，当日卡右端"Draws today"绿胶囊，其余卡为灰时间胶囊）。
  */
 export default function HistoryScreen() {
+  const insets = useSafeAreaInsets();
   const [category, setCategory] = useState<'weekly' | 'bumper'>('weekly');
+  const [introHeight, setIntroHeight] = useState(INITIAL_INTRO_HEIGHT);
+  const [pageHeaderHeight, setPageHeaderHeight] = useState(() => Math.max(insets.top, 0) + INITIAL_PAGE_HEADER_HEIGHT);
   const { data: lotteries, isLoading, isError, refetch, isRefetching } = useLotteries();
+  // The Figma frame uses a fixed Monday sample. Keep live gateway cards date-driven.
+  const isMockEnabled = process.env.EXPO_PUBLIC_USE_MOCK === '1';
 
   const weekly = lotteries?.filter((m) => m.category === 'weekly') ?? [];
   const bumpers = lotteries?.filter((m) => m.category === 'bumper') ?? [];
   const active = category === 'weekly' ? weekly : bumpers;
-  const todayWeekday = todayWeekdayInBusinessTz();
+  const todayWeekday = isMockEnabled ? 1 : todayWeekdayInBusinessTz();
+  const isAndroid = Platform.OS === 'android';
+  const isWeb = Platform.OS === 'web';
+  const { scrollRef, androidHeaderStyle } = useAndroidCategoryHeader(introHeight);
+
+  const categoryTabsContent = () => (
+    <View style={styles.categoryTabs}>
+      <View style={styles.categoryTab}>
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: category === 'weekly' }}
+          style={styles.tabBtn}
+          onPress={() => setCategory('weekly')}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              {
+                color: category === 'weekly' ? Colors.primary : Colors.muted,
+                fontWeight: category === 'weekly' ? FontWeight.semibold : FontWeight.medium,
+              },
+            ]}
+          >
+            Weekly Draws({weekly.length})
+          </Text>
+        </Pressable>
+        {category === 'weekly' ? <View style={styles.tabIndicator} /> : null}
+      </View>
+      <View style={styles.categoryTab}>
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: category === 'bumper' }}
+          style={styles.tabBtn}
+          onPress={() => setCategory('bumper')}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              {
+                color: category === 'bumper' ? Colors.primary : Colors.muted,
+                fontWeight: category === 'bumper' ? FontWeight.semibold : FontWeight.medium,
+              },
+            ]}
+          >
+            Bumper Draws({bumpers.length})
+          </Text>
+        </Pressable>
+        {category === 'bumper' ? <View style={styles.tabIndicator} /> : null}
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.screen}>
       {/* 设计 40:4138 页头为 0/1 r2 #000@10% 投影（40:4266），非 1px 灰线 */}
-      <PageHeader withHeaderShadow />
+      <View onLayout={(event) => setPageHeaderHeight(event.nativeEvent.layout.height)}>
+        <PageHeader withHeaderShadow />
+      </View>
       <ScrollView
+        ref={isAndroid ? scrollRef : undefined}
         contentContainerStyle={styles.content}
+        stickyHeaderIndices={Platform.OS === 'ios' ? [1] : undefined}
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
@@ -40,79 +113,80 @@ export default function HistoryScreen() {
           />
         }
       >
-        <Text style={styles.title}>Kerala State Lotteries</Text>
-        <Text style={styles.subtitle}>Browse weekly draws and annual bumpers</Text>
-
-        <View style={styles.categoryTabs}>
-          <View style={styles.categoryTab}>
-            <Pressable
-              accessibilityRole="tab"
-              accessibilityState={{ selected: category === 'weekly' }}
-              style={styles.tabBtn}
-              onPress={() => setCategory('weekly')}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  {
-                    color: category === 'weekly' ? Colors.primary : Colors.muted,
-                    fontWeight: category === 'weekly' ? FontWeight.semibold : FontWeight.medium,
-                  },
-                ]}
-              >
-                Weekly Draws({weekly.length})
-              </Text>
-            </Pressable>
-            {category === 'weekly' ? <View style={styles.tabIndicator} /> : null}
-          </View>
-          <View style={styles.categoryTab}>
-            <Pressable
-              accessibilityRole="tab"
-              accessibilityState={{ selected: category === 'bumper' }}
-              style={styles.tabBtn}
-              onPress={() => setCategory('bumper')}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  {
-                    color: category === 'bumper' ? Colors.primary : Colors.muted,
-                    fontWeight: category === 'bumper' ? FontWeight.semibold : FontWeight.medium,
-                  },
-                ]}
-              >
-                Bumper Draws({bumpers.length})
-              </Text>
-            </Pressable>
-            {category === 'bumper' ? <View style={styles.tabIndicator} /> : null}
-          </View>
+        <View onLayout={(event) => setIntroHeight(event.nativeEvent.layout.height)} style={styles.intro}>
+          <Text style={styles.title}>Kerala State Lotteries</Text>
+          <Text style={styles.subtitle}>Browse weekly draws and annual bumpers</Text>
         </View>
 
-        {isLoading ? (
-          <ListSkeleton rows={3} />
-        ) : isError ? (
-          <ErrorState
-            title="Unable to load lotteries"
-            subtitle="Check your connection and try again."
-            onRetry={() => refetch()}
-          />
-        ) : active.length === 0 ? (
-          <EmptyState
-            title="No lotteries in this category"
-            subtitle={
-              category === 'weekly' ? 'Weekly draws are not configured yet.' : 'Annual bumpers are not configured yet.'
-            }
-          />
+        {isAndroid ? (
+          <View style={styles.categoryPlaceholder} />
         ) : (
-          <View style={styles.cards}>
-            {active.map((meta) => (
-              <MetaCard key={meta.code} meta={meta} todayWeekday={todayWeekday} />
-            ))}
-          </View>
+          <View style={[styles.categoryHeader, isWeb && styles.webCategoryHeader]}>{categoryTabsContent()}</View>
         )}
+
+        <View>
+          {isLoading ? (
+            <ListSkeleton rows={3} />
+          ) : isError ? (
+            <ErrorState
+              title="Unable to load lotteries"
+              subtitle="Check your connection and try again."
+              onRetry={() => refetch()}
+            />
+          ) : active.length === 0 ? (
+            <EmptyState
+              title="No lotteries in this category"
+              subtitle={
+                category === 'weekly'
+                  ? 'Weekly draws are not configured yet.'
+                  : 'Annual bumpers are not configured yet.'
+              }
+            />
+          ) : (
+            <View style={styles.cards}>
+              {active.map((meta) => (
+                <MetaCard key={meta.code} meta={meta} todayWeekday={todayWeekday} useFigmaSample={isMockEnabled} />
+              ))}
+            </View>
+          )}
+        </View>
       </ScrollView>
+      {isAndroid ? (
+        <NativeAnimated.View
+          style={[styles.categoryHeader, styles.androidCategoryHeader, { top: pageHeaderHeight }, androidHeaderStyle]}
+        >
+          {categoryTabsContent()}
+        </NativeAnimated.View>
+      ) : null}
     </View>
   );
+}
+
+// Android keeps the category bar in the same position as its list placeholder until it reaches the top.
+function useAndroidCategoryHeader(distance: number) {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [offset] = useState(() => (Platform.OS === 'android' ? new NativeAnimated.Value(0) : null));
+
+  useEffect(() => {
+    if (!offset) return;
+    const view = scrollRef.current?.getNativeScrollRef();
+    if (!view) return;
+    const mapping = [{ nativeEvent: { contentOffset: { y: offset } } }];
+    const binding = NativeAnimated.attachNativeEvent(view, 'onScroll', mapping, null);
+    return () => binding.detach();
+  }, [offset]);
+
+  const androidHeaderStyle = useMemo(() => {
+    if (!offset) return undefined;
+    const remaining = offset.interpolate({
+      inputRange: [0, distance],
+      outputRange: [distance, 0],
+      extrapolate: 'clamp',
+    });
+    return { transform: [{ translateY: remaining }] };
+  }, [distance, offset]);
+
+  return { scrollRef, androidHeaderStyle };
 }
 
 const WEEK_NAMES: Record<number, string> = {
@@ -131,9 +205,19 @@ const WEEK_NAMES: Record<number, string> = {
  * → 名称 20/700 + 马拉雅拉姆副名 12/400 + 奖金额/票面价双胶囊（40:4162, 行间距 8）
  * → 分割线 #000@10% → 底行"Weekly Draw · 3:00 PM" 12/400 左 + "View Details ›" 12/600 主色 右。
  */
-function MetaCard({ meta, todayWeekday }: { meta: LotteryMeta; todayWeekday: number }) {
+function MetaCard({
+  meta,
+  todayWeekday,
+  useFigmaSample,
+}: {
+  meta: LotteryMeta;
+  todayWeekday: number;
+  useFigmaSample: boolean;
+}) {
   const timeLabel = formatDrawTime(meta.drawTime ?? null);
   const isToday = meta.drawWeekday === todayWeekday;
+  const sampleName = useFigmaSample && meta.category === 'weekly' ? 'Bhagyathara' : meta.name;
+  const sampleMalayalamName = useFigmaSample && meta.category === 'weekly' ? 'ഭാഗ്യതാര' : meta.malayalamName;
   return (
     <Pressable
       accessibilityRole="button"
@@ -163,10 +247,10 @@ function MetaCard({ meta, todayWeekday }: { meta: LotteryMeta; todayWeekday: num
 
           <View style={styles.cardMid}>
             <Text style={styles.name} numberOfLines={1}>
-              {meta.name}
+              {sampleName}
             </Text>
             <Text style={styles.nameMl} numberOfLines={1}>
-              {meta.malayalamName ?? ''}
+              {sampleMalayalamName ?? ''}
             </Text>
             <View style={styles.chipRow}>
               {meta.firstPrize ? (
@@ -202,6 +286,28 @@ function MetaCard({ meta, todayWeekday }: { meta: LotteryMeta; todayWeekday: num
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
   content: { paddingBottom: 12 },
+  intro: { paddingBottom: 14 },
+  categoryHeader: {
+    height: CATEGORY_HEADER_HEIGHT,
+    paddingHorizontal: 12,
+    backgroundColor: Colors.background,
+  },
+  webCategoryHeader: {
+    position: 'sticky' as 'absolute',
+    top: 0,
+    zIndex: 2,
+  },
+  androidCategoryHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 2,
+  },
+  categoryPlaceholder: {
+    height: CATEGORY_HEADER_HEIGHT,
+    backgroundColor: Colors.background,
+  },
   /* 标题区（40:4139: 334 宽 @ x=12，页头底 → 标题 15px；标题 20/700，副题 12/400 #5E6662 行距 10） */
   title: {
     fontSize: 20,
@@ -222,14 +328,12 @@ const styles = StyleSheet.create({
      选中列 tabBtn 40h 居中，指示线 116×2 #075B49 贴底） */
   categoryTabs: {
     flexDirection: 'row',
-    height: 42,
+    height: 44,
     backgroundColor: Colors.surface,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.strokeSoft,
     overflow: 'hidden',
-    marginHorizontal: 12,
-    marginTop: 14,
   },
   categoryTab: {
     flex: 1,
@@ -257,7 +361,7 @@ const styles = StyleSheet.create({
   /* 卡片列表（40:4149/4177/4204: 351×170 @ x=12，卡间距 12） */
   cards: {
     marginHorizontal: 12,
-    marginTop: 14,
+    marginTop: 15,
   },
   card: {
     backgroundColor: Colors.surface,
@@ -268,9 +372,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     overflow: 'hidden',
   },
-  /* 信息区（40:4151: 331×150 @ 卡内 10,10） */
+  /* 信息区（40:4151: 331×150；外层 1px 描边计入卡片尺寸后使用 9px 内缩） */
   cardInfo: {
-    margin: 10,
+    margin: 9,
     height: 150,
   },
   /* 顶组（40:4152: 顶行 24h + 中部 78h，行间距 10） */

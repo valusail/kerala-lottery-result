@@ -34,7 +34,13 @@ export function PageNavBar({
   return (
     <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
       <View style={styles.row}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={styles.back} onPress={onBack}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={8}
+          style={styles.back}
+          onPress={onBack}
+        >
           <Image source={Images.chevronLeft} style={styles.backIcon} resizeMode="contain" />
         </Pressable>
         {(title || subtitle) && (
@@ -74,6 +80,8 @@ const styles = StyleSheet.create({
   /* 返回按钮（160:773：chevron 24 @x12，44 高行内垂直居中 → top:10） */
   back: {
     position: 'absolute',
+    zIndex: 2,
+    elevation: 2,
     left: M,
     top: 10,
     width: 24,
@@ -88,10 +96,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     overflow: 'hidden',
   },
-  /* 左对齐（40:4095）：标题块贴返回按钮后（marginLeft 14），左对齐 */
+  /* 左对齐（40:4095）：标题块从返回按钮右侧 14px 开始，左对齐 */
   titleBlockLeft: {
-    flex: 0,
-    marginLeft: 14,
+    flex: 1,
+    marginLeft: 38,
+    paddingRight: 44,
     alignItems: 'flex-start',
   },
   title: {

@@ -1,8 +1,9 @@
-import { View, ScrollView, Text, Pressable, Image, RefreshControl, StyleSheet } from 'react-native';
+import { View, ScrollView, Text, Pressable, RefreshControl, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 
 import { Images } from '@/src/assets/images';
 import { PageHeader } from '@/src/components/PageHeader';
+import { UploadedRightArrow } from '@/src/components/UploadedArrows';
 import { LotteryCard } from '@/src/components/LotteryCard';
 import { AdCard } from '@/src/components/AdCard';
 import { ListSkeleton } from '@/src/components/Skeleton';
@@ -49,7 +50,7 @@ export default function HomeScreen() {
           <Text style={styles.sectionTitle}>Explore</Text>
           <Pressable accessibilityRole="button" onPress={() => router.navigate('/draw-list')} style={styles.seeAll}>
             <Text style={styles.seeAllText}>See all</Text>
-            <Image source={Images.chevronRightMuted} style={styles.seeAllChevron} resizeMode="contain" />
+            <UploadedRightArrow style={styles.seeAllChevron} />
           </Pressable>
         </View>
 
