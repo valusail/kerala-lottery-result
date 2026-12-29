@@ -1,5 +1,26 @@
 # 项目维护
 
+### 2026-12-29 历史页搜索输入框聚焦样式修正
+
+**目标与风险**
+
+修正 `/lottery-history` 搜索框聚焦时浏览器默认高亮轮廓与设计不一致的问题。外层搜索卡片的 1px 浅灰描边属于页面设计，需要继续保留。改动范围限定在截图对应的 `Filter by date, draw or ticket` 输入框，避免影响其他页面输入行为。
+
+**实际改动**
+
+- `app/lottery-history.tsx`：为 `searchText` 增加 `outlineWidth: 0` 与透明 `outlineColor`，移除 Web 聚焦时的默认高亮轮廓，同时保留搜索卡片原有边框。
+
+**验证结果**
+
+- `pnpm exec prettier --check app/lottery-history.tsx` 通过。
+- `pnpm exec eslint app/lottery-history.tsx` 通过。
+- `pnpm typecheck` 通过。
+- CUA Web 打开 `/lottery-history?code=SB` 并聚焦 `Filter draws`，输入元素计算样式为 `outlineWidth: 0px`、透明轮廓，截图中未再出现高亮边框，外层搜索卡片描边仍保留。
+
+**遗留问题**
+
+- 本轮仅验证 Web 受控浏览器，未在 Android/iOS 真机验证原生输入框的聚焦表现。
+
 ### 2026-12-29 Figma 40:3992 历史页横幅与图标还原
 
 **目标与风险**

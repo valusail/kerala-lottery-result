@@ -295,6 +295,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FontSize.sm,
     color: Colors.text,
+    outlineWidth: 0,
+    outlineColor: 'transparent',
   },
   /* 结果卡（40:3993: 白底 r12 + 1px #000@10% 描边） */
   card: {
