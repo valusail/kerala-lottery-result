@@ -236,6 +236,30 @@ A4 状态枚举映射、正式接口联调、OCR 相机、FCM/APNs 推送、深�
 
 - 原生端未验证（年月视图与日视图均仅 Web 验证）。
 
+### 2026-12-29 时间筛选弹框：左右滑切月 + 手风琴互斥/展开收起动画
+
+**目标与风险**
+用户要求：日视图面板除顶部左右 chevron 外，支持左右滑动切月；年月手风琴互斥（同时只展开一个年），展开/收起加动画。风险：项目无 gesture-handler/reanimated 依赖，只能用 RN 内置 `PanResponder` + `Animated`；`height`/`rotate` 不支持 native driver（须 `useNativeDriver: false`）。
+
+**实际改动**
+
+- `src/components/TimeFilterPicker.tsx`：
+  - 互斥手风琴：`expanded` 状态改 `number | null`（默认当前年），点已展开年收起（置 null），点其他年切换，任一时刻最多一个年块展开。
+  - 手风琴动画：每块独立 `Animated.Value` 高度（0↔`MONTH_GRID_OPEN_H` 112）+ 箭头 `rotate`（0↔180°，朝下路径旋转成朝上），`Animated.timing` 220ms `Easing.out(cubic)`，`useNativeDriver: false`（height/rotate 不支持原生驱动）；首次进入年月视图直接就位不播动画（`animsInitRef`），切回日视图复位标记。
+  - 左右滑切月：日视图日历区套 `PanResponder`（横向位移 >12 且 >纵向 1.5 倍时接管），拖拽中日历区 `translateX = dx*0.6` 跟手；松手按位移 >40px 或速度 >0.5 切月（左滑下月/右滑上月，`changeMonth` 越界换年，与 chevron 共用）。
+  - `YearChevron` 去掉 `up` prop，只渲染朝下路径，展开态由父级 Animated 旋转 180°。
+
+**验证结果**
+
+- `pnpm typecheck` 通过；eslint 本组件 0 error 0 warning（`useCallback` 稳定 `changeMonth` + panResponder deps 补齐）。
+- Web 8093 无头 CDP（`Input.dispatchMouseEvent` 真鼠标手势，证据脚本在 `/tmp`）：
+  - 右滑屏内实测：Dec 2026 → Nov 2026 → Oct 2026（上一版右滑不翻月为测试端点移出 375px 视口后 move 事件丢失的测试假象，非代码 bug；起终点保持在屏内即正常）。
+  - 手风琴：2026 默认展开（网格 h=112），点 2027 时 2026 收起（h→0）、2027 高度逐帧 0→2→44→86→101→111→112（220ms 动画）；再点 2027 收起（互斥）。
+
+**待跟进**
+
+- 原生端（iOS/Android）滑动手势与手风琴动画未验证，仅 Web。
+
 ### 2026-12-28 首版页面开发（类型/公共组件/四 tab 与详情页，全量实时数据）
 
 **目标与风险**
