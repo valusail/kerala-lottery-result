@@ -62,8 +62,7 @@ const MONTH_GRID_ROWS = [
 ];
 /** 年月网格展开态高度 = 上间距 10 + (3 行×30 + 2 行距×6 = 102)（手风琴高度动画用）。 */
 const MONTH_GRID_OPEN_H = 112;
-/** 日视图左右滑切月: 触发阈值。 */
-const SWIPE_MIN_DX = 40;
+/** 日视图左右滑切月: 速度触发阈值（位移阈值按 25% 面板宽，动态）。 */
 const SWIPE_MIN_VX = 0.5;
 
 function pad(n: number): string {
@@ -153,6 +152,14 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
   // 选中态直接读宿主 value（Clear → null 即取消选中，无需内部 state 同步）
   const isSel = (iso: string) => iso === value;
 
+  // 每次进入面板（visible 变 true）默认展开当前选中年的年份块（手风琴互斥）。
+  // 渲染期推导（React 官方"state 随 props 调整"模式）: visible 变化即同步, 不用 effect 避免级联渲染
+  const [lastVisible, setLastVisible] = useState(visible);
+  if (visible !== lastVisible) {
+    setLastVisible(visible);
+    if (visible) setExpanded(year);
+  }
+
   // 年列表: 当前选中年 ~ +3（对齐设计稿 45:1708 的 2026/2027/2028/2029 手风琴结构）
   const years = useMemo(() => {
     const arr: number[] = [];
@@ -160,8 +167,10 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
     return arr;
   }, [year]);
 
-  // 左右滑切月: 拖拽位移（日视图日历区 translateX）
-  const swipeX = useRef(new Animated.Value(0)).current;
+  // 左右滑切月: 「上一月/当月/下一月」三联并排轨道, 拖拽跟手, 相邻月数据始终可见（消除空白）
+  const [maskW, setMaskW] = useState(0); // 轨道可视宽 = 每页宽（onLayout 测得）
+  const maskWRef = useRef(0);
+  const swipeX = useRef(new Animated.Value(0)).current; // 拖拽位移（0=当月居中）
   const monthRef = useRef(month);
   monthRef.current = month;
   const yearRef = useRef(year);
@@ -184,23 +193,56 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
     [monthRef, yearRef, setMonth, setYear],
   );
 
-  /** 日视图左右滑: 横向位移 >12 且大于纵向 1.5 倍时接管手势, 松手按位移/速度切月。 */
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderGrant: () => swipeX.setValue(0),
-        onPanResponderMove: (_e, g) => swipeX.setValue(g.dx * 0.6),
-        onPanResponderRelease: (_e, g) => {
-          const triggered = Math.abs(g.dx) > SWIPE_MIN_DX || Math.abs(g.vx) > SWIPE_MIN_VX;
-          if (triggered) changeMonth(g.dx < 0 ? 1 : -1);
+  /** 日视图左右滑: 横向位移 >12 且大于纵向 1.5 倍时接管; 跟手(1:1)后按 25% 宽/速度翻月,
+   *  先动画滑到相邻页再换月复位到居中, 全程相邻月数据可见。
+   *  不手动 useMemo —— 项目启用 React Compiler, 自动对该纯函数结果做 memoization。 */
+  const panResponder = PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderGrant: () => swipeX.setValue(0),
+    onPanResponderMove: (_e, g) => swipeX.setValue(g.dx),
+    onPanResponderRelease: (_e, g) => {
+      const w = maskWRef.current || 300;
+      const threshold = w * 0.25;
+      if (g.dx > threshold || g.vx > SWIPE_MIN_VX) {
+        // 右滑 → 上一月: 滑到左侧页(anim 至 +w), 换月后复位居中
+        Animated.timing(swipeX, {
+          toValue: w,
+          duration: 200,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }).start(() => {
+          changeMonth(-1);
           swipeX.setValue(0);
-        },
-        onPanResponderTerminate: () => swipeX.setValue(0),
-      }),
-    // swipeX 为 ref 持有的稳定 Animated.Value; changeMonth 已 useCallback 稳定
-    [swipeX, changeMonth],
-  );
+        });
+      } else if (g.dx < -threshold || g.vx < -SWIPE_MIN_VX) {
+        // 左滑 → 下一月: 滑到右侧页(anim 至 -w), 换月后复位居中
+        Animated.timing(swipeX, {
+          toValue: -w,
+          duration: 200,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }).start(() => {
+          changeMonth(1);
+          swipeX.setValue(0);
+        });
+      } else {
+        Animated.timing(swipeX, {
+          toValue: 0,
+          duration: 200,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }).start();
+      }
+    },
+    onPanResponderTerminate: () => {
+      Animated.timing(swipeX, {
+        toValue: 0,
+        duration: 150,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: false,
+      }).start();
+    },
+  });
 
   // 手风琴动画: 每个年块独立的 height(0↔MONTH_GRID_OPEN_H) + 箭头旋转(0↔180°)
   const yearAnims = useRef(new Map<number, { height: Animated.Value; rot: Animated.Value }>());
@@ -248,22 +290,30 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
     ).start();
   }, [view, expanded, years]);
 
-  const grid = useMemo(() => {
-    const first = new Date(Date.UTC(year, month, 1));
+  /** 按 (年,月) 生成 35 格日期（Mon 起始, 含前后月占位）。供三联轮播各页复用。 */
+  const buildCells = useCallback((y: number, m: number) => {
+    const first = new Date(Date.UTC(y, m, 1));
     const lead = (first.getUTCDay() + 6) % 7; // Mon 起始
-    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-    const prevDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const prevDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const cells: { iso: string; text: number; out: boolean }[] = [];
     for (let i = 0; i < lead; i += 1)
-      cells.push({ iso: toISO(year, month - 1, prevDays - lead + 1 + i), text: prevDays - lead + 1 + i, out: true });
-    for (let d = 1; d <= daysInMonth; d += 1) cells.push({ iso: toISO(year, month, d), text: d, out: false });
+      cells.push({ iso: toISO(y, m - 1, prevDays - lead + 1 + i), text: prevDays - lead + 1 + i, out: true });
+    for (let d = 1; d <= daysInMonth; d += 1) cells.push({ iso: toISO(y, m, d), text: d, out: false });
     let next = 1;
     while (cells.length % 7 !== 0 || cells.length < 35) {
-      cells.push({ iso: toISO(year, month + 1, next), text: next, out: true });
+      cells.push({ iso: toISO(y, m + 1, next), text: next, out: true });
       next += 1;
     }
     return cells;
-  }, [year, month]);
+  }, []);
+
+  // 三联轮播数据: 上一月 / 当月 / 下一月（滑动时相邻月数据一直可见, 消除空白）
+  const prevYM = month === 0 ? { y: year - 1, m: 11 } : { y: year, m: month - 1 };
+  const nextYM = month === 11 ? { y: year + 1, m: 0 } : { y: year, m: month + 1 };
+  const prevCells = useMemo(() => buildCells(prevYM.y, prevYM.m), [buildCells, prevYM.y, prevYM.m]);
+  const currCells = useMemo(() => buildCells(year, month), [buildCells, year, month]);
+  const nextCells = useMemo(() => buildCells(nextYM.y, nextYM.m), [buildCells, nextYM.y, nextYM.m]);
 
   const selectDate = (iso: string) => onSelect(iso);
 
@@ -288,28 +338,34 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
 
   const openYears = view === 'year' && expanded !== null ? expanded : null;
 
-  /** 日期网格 (45:1319, y=109) — 抽离变量供左右滑 Animated 容器包裹。 */
-  const gridContent = (
-    <View style={styles.grid}>
-      {grid.map((cell) => {
-        const on = isSel(cell.iso);
-        return (
-          <Pressable
-            key={cell.iso + (cell.out ? '-out' : '')}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            style={styles.cell}
-            onPress={() => selectDate(cell.iso)}
-          >
-            {on ? <View style={styles.cellOn} /> : null}
-            <View style={styles.cellTextWrap}>
-              <Text style={[styles.cellText, cell.out ? styles.cellTextOut : null, on ? styles.cellTextSel : null]}>
-                {cell.text}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
+  /** 单月网格 (45:1319, y=109) — 渲染成一页, 供三联轮播复用; 每页宽 = 轨道可视宽 maskW。 */
+  const renderPage = (
+    key: string,
+    ym: { y: number; m: number },
+    cells: { iso: string; text: number; out: boolean }[],
+  ) => (
+    <View key={key} style={{ width: maskW || 375, flexGrow: 0, flexShrink: 0 }}>
+      <View style={styles.grid}>
+        {cells.map((cell) => {
+          const on = isSel(cell.iso);
+          return (
+            <Pressable
+              key={cell.iso + (cell.out ? '-out' : '')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              style={styles.cell}
+              onPress={() => selectDate(cell.iso)}
+            >
+              {on ? <View style={styles.cellOn} /> : null}
+              <View style={styles.cellTextWrap}>
+                <Text style={[styles.cellText, cell.out ? styles.cellTextOut : null, on ? styles.cellTextSel : null]}>
+                  {cell.text}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 
@@ -444,7 +500,8 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
             </View>
           </View>
 
-          {/* 星期表头 + 日期网格: 左右滑切月（PanResponder 接管横向手势, 拖动跟手） */}
+          {/* 星期表头 + 日期网格: 左右滑切月（PanResponder 接管横向手势, 拖动跟手;
+              上/当/下月三联并排, 相邻月数据始终可见, 消除翻月空白） */}
           <Animated.View {...panResponder.panHandlers}>
             <View style={styles.weekRow}>
               {WEEKDAYS.map((w) => (
@@ -453,9 +510,22 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
                 </Text>
               ))}
             </View>
-            <Animated.View style={{ transform: [{ translateX: swipeX }] }}>
-              <View style={styles.grid}>{gridContent}</View>
-            </Animated.View>
+            {/* 可视区: 宽 = 一页, 裁剪轨道; 基准 marginLeft:-maskW 让当月(中页)居中, 轨道再 +swipeX 跟手 */}
+            <View
+              style={styles.swipeMask}
+              onLayout={(e) => {
+                maskWRef.current = e.nativeEvent.layout.width;
+                setMaskW(e.nativeEvent.layout.width);
+              }}
+            >
+              <View style={{ marginLeft: -maskW, flexDirection: 'row' }}>
+                <Animated.View style={[styles.swipeTrack, { transform: [{ translateX: swipeX }] }]}>
+                  {renderPage(`prev-${prevYM.y}-${prevYM.m}`, prevYM, prevCells)}
+                  {renderPage(`curr-${year}-${month}`, { y: year, m: month }, currCells)}
+                  {renderPage(`next-${nextYM.y}-${nextYM.m}`, nextYM, nextCells)}
+                </Animated.View>
+              </View>
+            </View>
           </Animated.View>
 
           {/* 分割线 (45:1321, y=313, #000000@0.10) */}
@@ -586,8 +656,11 @@ const styles = StyleSheet.create({
   monthRowGap: {
     marginBottom: 6,
   },
+  /* 月份格: 每行 4 列平分（写死 87 在窄机型上溢出）; 选中 r8 为设计固定元素保留 */
   monthCell: {
-    width: 87,
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: '25%',
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
@@ -617,8 +690,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginTop: 24,
   },
+  /* 星期表头: 7 列平分容器实际宽度（写死 50 在窄于 375 的机型上第 7 列会换行;
+     flexBasis 14.28% + grow 1 + shrink 0: 每行恰好 7 个并等宽撑满） */
   weekday: {
-    width: 50,
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: '14.28%',
     textAlign: 'center',
     fontSize: FontSize.md,
     color: Colors.muted,
@@ -631,8 +708,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginTop: 10,
   },
+  /* 左右滑轨道: 可视区裁剪到一页宽; 轨道横向排布上/当/下三页 */
+  swipeMask: {
+    overflow: 'hidden',
+  },
+  swipeTrack: {
+    flexDirection: 'row',
+  },
+  /* 日期格: 每行 7 列平分（与星期表头等宽对齐）; 选中圆 30×30 为设计固定元素保留 */
   cell: {
-    width: 50,
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: '14.28%',
     height: 36,
     position: 'relative',
     alignItems: 'center',

@@ -138,7 +138,7 @@ function MetaCard({ meta, todayWeekday }: { meta: LotteryMeta; todayWeekday: num
     <Pressable
       accessibilityRole="button"
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.96 }]}
-      onPress={() => router.push({ pathname: '/lottery-history', params: { code: meta.code } })}
+      onPress={() => router.navigate({ pathname: '/lottery-history', params: { code: meta.code } })}
     >
       <View style={styles.cardInfo}>
         <View style={styles.cardTopGroup}>

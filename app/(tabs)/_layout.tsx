@@ -23,7 +23,7 @@ export default function TabLayout() {
         <TabBar
           active={active}
           onTabPress={(key) => {
-            if (key !== active) router.push(TAB_ROUTE_MAP[key] as never);
+            if (key !== active) router.navigate(TAB_ROUTE_MAP[key] as never);
           }}
         />
       )}

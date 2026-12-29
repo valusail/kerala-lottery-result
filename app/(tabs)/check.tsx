@@ -10,7 +10,12 @@ import { useLotteries } from '@/src/hooks/useLotteries';
 import { fetchResultsApi, fetchTicketCheckApi } from '@/src/api/results';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
-import { formatDateDDMMYYYY, todayInBusinessTz, isValidTicketInput } from '@/src/utils/format';
+import {
+  formatDateDDMMYYYY,
+  formatYearSlashMonthSlashDay,
+  todayInBusinessTz,
+  isValidTicketInput,
+} from '@/src/utils/format';
 
 import type { LotteryMeta, ResultStatus } from '@/src/api/ts/result';
 
@@ -46,7 +51,8 @@ function DrawCard({
           style={StyleSheet.absoluteFill}
         />
       ) : null}
-      {/* 右侧撕票：竖虚线 + 上下两个半圆缺口（设计 26:1548: 整卡 Subtract，9.6 圆跨卡上下边缘各半，x≈110） */}
+      {/* 右侧撕票：竖虚线 + 上下两个半圆缺口（设计 26:1548: 整卡 Subtract，9.62 圆跨卡上下边缘各半，x≈110.1；
+          26:1554 Line 白 30% 1.08px 虚线 4.3/4.3 @x≈114.4） */}
       <View style={styles.tearLine} />
       <View style={styles.tearHoleTop} />
       <View style={styles.tearHoleBottom} />
@@ -54,7 +60,7 @@ function DrawCard({
       <Text style={[styles.drawName, { color: selected ? Colors.white : '#000' }]} numberOfLines={1}>
         {meta.name}
       </Text>
-      <Text style={[styles.drawDate, { color: selected ? 'rgba(255,255,255,0.8)' : Colors.muted }]}>{dateLabel}</Text>
+      <Text style={[styles.drawDate, { color: selected ? Colors.white : Colors.muted }]}>{dateLabel}</Text>
       <View
         style={[
           styles.drawCodeChip,
@@ -64,7 +70,8 @@ function DrawCard({
           },
         ]}
       >
-        <Text style={[styles.drawCodeText, { color: selected ? Colors.text : Colors.text }]}>{meta.shortCode}</Text>
+        {/* 26:1560 圆片内文字 12/600 #000（金底）；未选白底同口径 */}
+        <Text style={[styles.drawCodeText, { color: '#000' }]}>{meta.shortCode}</Text>
       </View>
     </Pressable>
   );
@@ -91,10 +98,10 @@ export default function CheckScreen() {
 
   const normalized = ticket.trim().toUpperCase();
   const canCheck = isValidTicketInput(normalized) && drawDate !== null && !checking;
-  const hint =
-    normalized.length > 0 && !isValidTicketInput(normalized)
-      ? 'Please enter at least 4 digits to search(e.g. 6935,BT 236935)'
-      : '';
+  /** 输入非空且不满足校验（设计 26:1650 Notice + 26:1497 输入框红描边） */
+  const showHint = normalized.length > 0 && !isValidTicketInput(normalized);
+  /* 日期显示 26:1510: 2026/12/21（YYYY/MM/DD），与本页 Notice 文案口径一致 */
+  const dateLabel = drawDate ? formatYearSlashMonthSlashDay(drawDate) : 'Select a date';
 
   const reset = () => {
     setTicket('');
@@ -152,7 +159,7 @@ export default function CheckScreen() {
 
         {/* Notice 提示卡（设计 26:1650: 351×58 r12，底 #EB3E3E@13% + 描边 #EB3E3E 0.5，
             图标 16×16 @(10,21)，文字 Inter/Medium 14 #EB3E3E @(38,9) 宽 286 两行） */}
-        {hint ? (
+        {showHint ? (
           <View style={styles.notice}>
             <Image
               source={Images.icWarning}
@@ -160,12 +167,17 @@ export default function CheckScreen() {
               resizeMode="contain"
               accessibilityElementsHidden
             />
-            <Text style={styles.noticeText}>{hint}</Text>
+            <Text style={styles.noticeText}>
+              Please enter at least 4 digits to search(e.g.
+              {'\n'}
+              6935,BT 236935)
+            </Text>
           </View>
         ) : null}
 
         <View style={styles.card}>
-          {/* 票号输入行（13:1607: 输入 273×44 #F2F2F2 r10 + 相机钮 44×44 #E8F3EB r10） */}
+          {/* 票号输入行（13:1607: 输入 273×44 #F2F2F2 r10 + 相机钮 44×44 #E8F3EB r10；
+              校验不通过时输入框红描边 #EB3E3E 1px（设计 26:1497）） */}
           <Text style={styles.label}>Ticket Number</Text>
           <View style={styles.ticketRow}>
             <TextInput
@@ -174,7 +186,7 @@ export default function CheckScreen() {
               placeholder="BJ 834015"
               placeholderTextColor={Colors.muted}
               autoCapitalize="characters"
-              style={styles.input}
+              style={[styles.input, showHint && styles.inputError]}
               accessibilityLabel="Ticket number"
             />
             <Pressable
@@ -191,7 +203,7 @@ export default function CheckScreen() {
           <Text style={styles.label}>Draw Date(Mandatory)</Text>
           <View style={styles.dateRow}>
             <Pressable accessibilityRole="button" style={styles.dateRowOpen} onPress={() => setDatePickerOpen(true)}>
-              <Text style={styles.dateText}>{drawDate ? formatDateDDMMYYYY(drawDate) : 'Select a date'}</Text>
+              <Text style={styles.dateText}>{dateLabel}</Text>
               <View style={styles.dateTail}>
                 <Image source={Images.calendarThree} style={styles.dateIcon} resizeMode="contain" />
               </View>
@@ -259,7 +271,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
   content: { paddingVertical: Space.x6, gap: Space.x6 },
   titleBlock: {
-    marginHorizontal: Space.x8,
+    marginHorizontal: Space.x6,
     gap: Space.x4,
   },
   title: {
@@ -272,11 +284,11 @@ const styles = StyleSheet.create({
     color: Colors.muted,
     lineHeight: 14,
   },
-  /* 白大卡（13:1728: 351×386 r12，内边距 12） */
+  /* 白大卡（26:1492: 351×386 r12 @x12，内边距 12） */
   card: {
     backgroundColor: Colors.surface,
     borderRadius: Radius.lg,
-    marginHorizontal: Space.x8,
+    marginHorizontal: Space.x6,
     padding: Space.x6,
     gap: Space.x5,
   },
@@ -299,6 +311,11 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     color: Colors.text,
   },
+  /* 校验不通过：红描边（设计 26:1497, #EB3E3E 1px，底色仍 #F2F2F2） */
+  inputError: {
+    borderWidth: 1,
+    borderColor: Colors.danger,
+  },
   sqBtn: {
     width: 44,
     height: 44,
@@ -311,23 +328,24 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
   },
-  /* 广告位外层：左右 12 边距（设计 26:1561 在 375 屏内 x=12，与首页 adSlot 同口径） */
+  /* 广告位外层（设计 26:1561: 351 @x12，与本页白大卡同边距口径） */
   adSlot: {
-    marginHorizontal: Space.x8,
+    marginHorizontal: Space.x6,
   },
   /* Notice 提示卡（设计 26:1650: 351×58 r12，#EB3E3E@13% + 描边 #EB3E3E 0.5，
-     图标 16×16 左边距 10、文字 14/500 #EB3E3E 左边距 38，图标文字垂直居中） */
+     图标 16×16 左边距 10 垂直居中（y21），文字 14/500 #EB3E3E 左边距 38、行高 20（26:1641），
+     文字框 40 上下各 9 → 卡高 58） */
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: Space.x8,
+    marginHorizontal: Space.x6,
     backgroundColor: 'rgba(235, 62, 62, 0.13)',
     borderRadius: Radius.lg,
     borderWidth: 0.5,
     borderColor: Colors.danger,
     paddingLeft: 10,
     paddingRight: 12,
-    paddingVertical: 14,
+    paddingVertical: 9,
     gap: 12,
   },
   noticeIcon: {
@@ -339,7 +357,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     fontWeight: FontWeight.medium,
     color: Colors.danger,
-    lineHeight: 14,
+    lineHeight: 20,
   },
   /* 日期行（13:1604: 日期 14/400 左, 右端 日历图标 18×18 + Reset 14/700 主色） */
   dateRow: {
@@ -429,17 +447,17 @@ const styles = StyleSheet.create({
   drawCardOff: {
     backgroundColor: '#C7D1D1',
   },
-  /* 撕票竖虚线（13:1671: x≈114.4, 白 30% 4,4 / 1px） */
+  /* 撕票竖虚线（26:1554: 相对卡 x≈114.4，白 30% 1.08px，虚线 4.3/4.3，y≈6.5 高 50.2） */
   tearLine: {
     position: 'absolute',
-    left: 114,
-    top: 6,
-    height: 50,
+    left: 114.4,
+    top: 6.5,
+    height: 50.2,
     borderLeftWidth: 1,
     borderStyle: 'dashed',
     borderColor: 'rgba(255,255,255,0.3)',
   },
-  /* 撕票半圆缺口（26:1548: 整卡 Subtract，圆 9.6×9.6 跨卡上下边缘各半，x=110.1；
+  /* 撕票半圆缺口（26:1552/26:1553: 相对卡 x≈110.1，圆 9.62 跨卡上下边缘各半；
      缺口处透明露出父级白卡 → 用父卡面色画半圆模拟，overflow hidden 只留卡内半圆） */
   tearHoleTop: {
     position: 'absolute',

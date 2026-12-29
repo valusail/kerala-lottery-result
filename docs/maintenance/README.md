@@ -2,25 +2,25 @@
 
 ## 文件职责
 
-| 入口                                                                                                                                              | 职责和修改边界                                                                                                                                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/_layout.tsx`、`app/(tabs)/_layout.tsx`                                                                                                       | 根 Stack、错误恢复、SafeArea、QueryClientProvider、ToastHost、四个 Tab（自定义 TabBar 渲染）和独立详情页。保留 `(tabs)` 返回锚点。                                                            |
-| `app/+html.tsx`、`app/+not-found.tsx`                                                                                                             | Web 文档、滚动重置、页面标题和找不到页面时的返回入口。                                                                                                                                        |
-| `app/(tabs)/index.tsx`、`check.tsx`、`history.tsx`、`settings.tsx`                                                                                | 首页（今日开奖 + Explore）、号码核验、彩种中心、设置。数据全部走 React Query 实时请求，无写死业务数据。                                                                                       |
-| `app/draw-detail.tsx`、`app/lottery-history.tsx`                                                                                                  | 开奖详情（奖级卡 + Find your number 本地过滤 + 来源追溯 + 官方核验）与单彩种历史。                                                                                                            |
-| `src/components/TabBar.tsx`、`PageHeader.tsx`、`LotteryCard.tsx`、`StatusBadge.tsx`                                                               | 四个 tab 公用的底部标签栏、顶部 Logo 头、开奖卡片、结果状态标签（文案随 A4 状态枚举定稿调整）。                                                                                               |
-| `src/components/Popup.tsx`、`src/lib/toast.tsx`、`Skeleton.tsx`、`EmptyState.tsx`、`FilterChips.tsx`、`TimeFilterPicker.tsx`、`PrizeTierCard.tsx` | 通用弹框（移植 remittance）、全局 Toast 单例（Toast.show/loading/hide）、骨架屏、空态/错误态、筛选 chips、时间筛选单月日历弹框（45:1037 日视图 + 45:1708 年月手风琴视图）、奖级卡与号码搜索。 |
-| `src/components/PlaceholderScreen.tsx`、`src/theme.ts`                                                                                            | 占位页（现由 ErrorBoundary 使用）和全部设计变量（色值/字号/圆角/间距取自 Figma DSL 节点 22:174）。                                                                                            |
-| `src/assets/images.ts`                                                                                                                            | 图片资源唯一出口（require 常量枚举，按功能命名）。切换图片只改此文件，页面不动。素材在 `assets/images/`。                                                                                     |
-| `src/api/client.ts`、`src/api/ts/common.ts`、`src/types/index.ts`                                                                                 | Axios 请求、网关响应归一化、公共类型。                                                                                                                                                        |
-| `src/api/ts/result.ts`、`src/api/results.ts`                                                                                                      | 结果业务 DTO（ResultStatus 六态）与端点函数（lotteries/results/detail/source/ticket-check）。                                                                                                 |
-| `src/hooks/useLotteries.ts`、`useResults.ts`、`useResultDetail.ts`                                                                                | 服务端状态查询/核验 mutation，staleTime 分层（30min/60s/5min/10min）。                                                                                                                        |
-| `src/lib/query-client.ts`                                                                                                                         | 共享查询客户端，30 秒内数据保持新鲜，失败默认重试一次，窗口聚焦不自动请求。                                                                                                                   |
-| `src/utils/format.ts`                                                                                                                             | 日期（Asia/Kolkata、DD/MM/YYYY 展示）、印度数字金额、星期、号码标准化等纯函数。                                                                                                               |
-| `metro.config.js`、`scripts/metro-gateway-proxy.js`                                                                                               | 本机 Web 开发同源代理。只接收回环地址访问，只转发约定请求头。静态站点和原生客户端直连网关。                                                                                                   |
-| `.env.development`、`eas.json`、`app.config.js`                                                                                                   | 分环境的公开配置和 Web 部署前缀。开发和 test 共用临时网关，pre 和 prod 无默认网关。                                                                                                           |
-| `scripts/run-expo.sh`、`scripts/build-web.sh`、`scripts/build-test-local-android.sh`、`scripts/deploy-pages-test.sh`                              | 版本更新、原生云构建、Web 静态导出、本地 APK 和独立的测试站点发布。命令见[项目说明](../../README.md)。                                                                                        |
-| `react-native.config.js`、`src/components/VConsoleStub.tsx`、`patches/`                                                                           | 与 Metro、pnpm 工作区共同控制 Android 调试模块的 JS 解析和原生自动链接。升级 vConsole 时需复核补丁。                                                                                          |
+| 入口                                                                                                                                              | 职责和修改边界                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/_layout.tsx`、`app/(tabs)/_layout.tsx`                                                                                                       | 根 Stack、错误恢复、SafeArea、QueryClientProvider、ToastHost、四个 Tab（自定义 TabBar 渲染）和独立详情页。保留 `(tabs)` 返回锚点。                                                                                        |
+| `app/+html.tsx`、`app/+not-found.tsx`                                                                                                             | Web 文档、滚动重置、页面标题和找不到页面时的返回入口。                                                                                                                                                                    |
+| `app/(tabs)/index.tsx`、`check.tsx`、`history.tsx`、`settings.tsx`                                                                                | 首页（今日开奖 + Explore）、号码核验、彩种中心、设置。数据全部走 React Query 实时请求，无写死业务数据。                                                                                                                   |
+| `app/draw-detail.tsx`、`draw-list.tsx`、`lottery-history.tsx`                                                                                     | 开奖详情（奖级卡 + Find your number 本地过滤 + 来源追溯 + 官方核验）、Result 筛选列表（彩种 chips + 搜索 + 日期范围 + 状态 tabs + 双列卡网格）与单彩种历史。                                                              |
+| `src/components/TabBar.tsx`、`PageHeader.tsx`、`PageNavBar.tsx`、`LotteryCard.tsx`、`StatusBadge.tsx`                                             | 四个 tab 公用的底部标签栏、顶部 Logo 头（含状态栏避让）、二级页顶部导航 `PageNavBar`（状态栏避让 + 44 高返回/标题/副标题/右侧插槽，`align` 控制标题居中或左对齐）、开奖卡片、结果状态标签（文案随 A4 状态枚举定稿调整）。 |
+| `src/components/Popup.tsx`、`src/lib/toast.tsx`、`Skeleton.tsx`、`EmptyState.tsx`、`FilterChips.tsx`、`TimeFilterPicker.tsx`、`PrizeTierCard.tsx` | 通用弹框（移植 remittance）、全局 Toast 单例（Toast.show/loading/hide）、骨架屏、空态/错误态、筛选 chips、时间筛选单月日历弹框（45:1037 日视图 + 45:1708 年月手风琴视图）、奖级卡与号码搜索。                             |
+| `src/components/PlaceholderScreen.tsx`、`src/theme.ts`                                                                                            | 占位页（现由 ErrorBoundary 使用）和全部设计变量（色值/字号/圆角/间距取自 Figma DSL 节点 22:174）。                                                                                                                        |
+| `src/assets/images.ts`                                                                                                                            | 图片资源唯一出口（require 常量枚举，按功能命名）。切换图片只改此文件，页面不动。素材在 `assets/images/`。                                                                                                                 |
+| `src/api/client.ts`、`src/api/ts/common.ts`、`src/types/index.ts`                                                                                 | Axios 请求、网关响应归一化、公共类型。                                                                                                                                                                                    |
+| `src/api/ts/result.ts`、`src/api/results.ts`                                                                                                      | 结果业务 DTO（ResultStatus 六态）与端点函数（lotteries/results/detail/source/ticket-check）。                                                                                                                             |
+| `src/hooks/useLotteries.ts`、`useResults.ts`、`useResultDetail.ts`                                                                                | 服务端状态查询/核验 mutation，staleTime 分层（30min/60s/5min/10min）。                                                                                                                                                    |
+| `src/lib/query-client.ts`                                                                                                                         | 共享查询客户端，30 秒内数据保持新鲜，失败默认重试一次，窗口聚焦不自动请求。                                                                                                                                               |
+| `src/utils/format.ts`                                                                                                                             | 日期（Asia/Kolkata、DD/MM/YYYY 展示）、印度数字金额、星期、号码标准化等纯函数。                                                                                                                                           |
+| `metro.config.js`、`scripts/metro-gateway-proxy.js`                                                                                               | 本机 Web 开发同源代理。只接收回环地址访问，只转发约定请求头。静态站点和原生客户端直连网关。                                                                                                                               |
+| `.env.development`、`eas.json`、`app.config.js`                                                                                                   | 分环境的公开配置和 Web 部署前缀。开发和 test 共用临时网关，pre 和 prod 无默认网关。                                                                                                                                       |
+| `scripts/run-expo.sh`、`scripts/build-web.sh`、`scripts/build-test-local-android.sh`、`scripts/deploy-pages-test.sh`                              | 版本更新、原生云构建、Web 静态导出、本地 APK 和独立的测试站点发布。命令见[项目说明](../../README.md)。                                                                                                                    |
+| `react-native.config.js`、`src/components/VConsoleStub.tsx`、`patches/`                                                                           | 与 Metro、pnpm 工作区共同控制 Android 调试模块的 JS 解析和原生自动链接。升级 vConsole 时需复核补丁。                                                                                                                      |
 
 ## 注意事项
 
@@ -31,6 +31,56 @@
 - 当前原生包标识为开发占位值，本地 APK 使用 Android Debug 证书。正式发布前需确认应用标识、签名、EAS 项目及环境网关。不要把其他项目的部署目标直接复制到这里。
 
 ## 维护记录
+
+### 2026-12-29 test Android 包启用本地 mock，修复 Explore 数据 401 缺失
+
+**目标与风险**
+用户在手机（Expo Android 包）上看不到首页 Explore 卡片，而 Web 加载正常。根因：本地 Web 开发经 `.env.development` 注入 `EXPO_PUBLIC_USE_MOCK=1`，数据走 `src/api/mock.ts` 本地 mock；而 EAS test 与本地 test APK 构建（`eas.json`、`build-test-local-android.sh`）只注入了 `EXPO_PUBLIC_API_BASE_URL`，包内走真实请求，测试网关对 `/api/v1/results`、`/api/v1/lotteries` 返回 401（session invalid，接口尚未接入），首页落入错误态。本次让 test 原生包与 Web/本地开发口径一致启用 mock。
+
+**实际改动**
+
+- `eas.json`：`build.test.env` 增加 `EXPO_PUBLIC_USE_MOCK=1`（pre/prod 不加，联调真实接口时由网关提供数据）。
+- `scripts/build-test-local-android.sh`：导出 `EXPO_PUBLIC_USE_MOCK=1` 后再 prebuild 打包。
+
+**验证结果**
+
+- 本地：`eas.json` 为 JSON 且通过 `node -p 'JSON.parse(...)'` 校验；脚本语法 `bash -n` 通过。
+- 原生包：需重新执行 `pnpm build:test:local:android`（或 EAS test 云构建）安装后，Explore 卡片与 Today's Draw 走本地 mock 数据展示。
+- 风险：mock 数据日期为固定 fixture（2026-12-21），非实时开奖结果；正式接口接入后按 `client.ts` 注释删除 `USE_MOCK` 开关与 mock 注入。
+
+### 2026-12-29 二级页顶部导航抽为 `PageNavBar` 公共组件（状态栏避让）
+
+**目标与风险**
+用户反馈「所有页面的标题栏都应该避让顶部状态栏」。此前 tab 页 Logo 头 `PageHeader` 内部用 `useSafeAreaInsets` 避让状态栏，但三个二级页（`draw-list` / `draw-detail` / `lottery-history`）各自手写 `<View style={styles.nav}>` 导航（44 高 + chevron + 标题），**未做状态栏避让**，原生 Android 上（edge-to-edge / 非 edge-to-edge 表现不同）导航条会贴住或压住状态栏。本次将二级页导航统一抽成 `PageNavBar`（与 `PageHeader` 同口径的 `insets.top` 避让），三个页面改用该组件，样式取值不变（44 高、chevron 24 @x12、标题 16/600、1px 灰线、lottery-history 副标题 12 号 + 星标插槽）。
+
+**实际改动**
+
+- 新增 `src/components/PageNavBar.tsx`：`{ title?, subtitle?, align?: 'center' | 'left', right?, onBack }`；`align` 默认居中（draw-list/draw-detail），`'left'` 贴返回按钮后 14（lottery-history 40:4095）；`right` 为绝对定位插槽（lottery-history 星标 32×32 @right12 top6）。
+- `app/draw-list.tsx`、`app/draw-detail.tsx`、`app/lottery-history.tsx`：删除各自 `nav/navBack/navBackIcon/navTitle(/navSubtitle/navTitleBlock/navStarBox)` 内联 JSX 与样式，改用 `<PageNavBar onBack={() => (canGoBack ? router.back() : navigate 兜底)} />`；draw-detail 标题 `Name · CODE` 加载中不传（原实现一致）；lottery-history 标题/副标题拼接逻辑不变。返回行为、`useCanGoBack` 兜底均保持原样。
+- 文件职责表同步：`app/draw-detail.tsx`、`draw-list.tsx`、`lottery-history.tsx` 一行补齐；`PageNavBar.tsx` 并入 `PageHeader.tsx` 行。
+
+**验证结果**
+
+- `pnpm typecheck` / `pnpm lint` / `pnpm format:check` 通过（lint 仅 TimeFilterPicker 既有 4 条 console 警告）。
+- Expo Web 8097（375×812 mobile 视口，本会话独立 server）：`/draw-list`（标题 Result 居中）、`/lottery-history?code=KR`（左对齐 "Karunya · KR-638" + 副标题 + 星标）、`/draw-detail?id=1`（加载中无标题 / 载后 "Karunya · KR-638"）三页均正常渲染，返回按钮/底部灰线在，无 console 报错。
+- 待跟进：原生端（Android/iOS 真机）状态栏避让效果未验证（Web 无 insets.top）；需按 AGENT.md §6 在 Android 包上抽查三个二级页。
+
+### 2026-12-29 Search 页对齐设计 26:1454（报错提示一致 + 日期/边距按 DSL 修正）
+
+**目标与风险**
+用户要求 Search 页（`/(tabs)/check`）对齐 Figma 26:1454（`Search_提示`），报错提示与设计稿一致。设计值经 Figma REST（figma-rest-token）逐节点核对（`/tmp/kl-search-accept/tree.txt` + 参考图 ref-1454/1650）。此前输入框无红描边、报错文案单行、日期行/票卡日期格式与 DSL 不一致、白大卡/Notice/广告边距 16 与设计 12 不符。
+
+**实际改动**
+
+- `app/(tabs)/check.tsx`：① 输入框校验不通过时加红描边（设计 26:1497：#F2F2F2 底 + 1px #EB3E3E），新增 `inputError` 样式；② 报错卡文案改两行（26:1641："Please enter at least 4 digits to search(e.g.\n6935,BT 236935)"），Notice 行高 14→20、上下边距 14→9（26:1650 文字框 40 上下各 9 → 卡高 58）；③ 日期行与票卡日期改 `formatYearSlashMonthSlashDay`（YYYY/MM/DD，26:1510 "2026/12/21"；票卡 26:1558 "21/12/2026" 仍 DD/MM/YYYY）；④ 选中票卡日期文字改纯白（26:1558）；⑤ 撕票虚线定位微调（26:1554 白 30% 1.08px 虚线 4.3/4.3，x≈114.4、y≈6.5 高 50.2）；⑥ 白大卡/Notice/标题/广告边距 `Space.x8`(16)→`Space.x6`(12)（设计 351 宽 @x12）。
+- `src/utils/format.ts`：新增 `formatYearSlashMonthSlashDay`（Asia/Kolkata `YYYY/MM/DD`）。
+
+**验证结果**
+
+- `pnpm typecheck` 通过。
+- Expo Web 8090（375×812 @2x，无头 CDP 输入 YUU 触发错误态）：CDP 量取 input 红描边 rgb(235,62,62) 1px、底 rgb(242,242,242)（=26:1497）、Notice 卡 w351 h60（r12，设计 58 差 2px 内）、票卡 w151 h62 渐变 108.8deg #087D51→#075B49（=26:1551）、日期 "2026/12/29"（YYYY/MM/DD）、票卡日期 "29/12/2026"（DD/MM/YYYY）。截图 `/tmp/kl-search-accept/actual/` 与参考图 ref-1454 逐区对照一致。
+- 脚本验收：`/tmp/kl-search-accept/design.json`（20 项，5 类）+ `render.json` 跑 `scripts/check.py` → **pass / 100 分，0 差异**。
+- 待跟进：原生端（iOS/Android）未验证，仅 Web；红描边为 web 聚焦态无聚焦圈遮挡，原生端聚焦表现需抽查。
 
 ### 2026-12-29 Search 页 Select Draw 默认选中首卡（呈现设计 26:1548 选中态）
 
@@ -259,6 +309,29 @@ A4 状态枚举映射、正式接口联调、OCR 相机、FCM/APNs 推送、深�
 **待跟进**
 
 - 原生端（iOS/Android）滑动手势与手风琴动画未验证，仅 Web。
+
+### 2026-12-29 时间筛选弹框：日期网格改平分宽 + 默认展开当前年 + 三联滑切月 + Popup 避让系统导航栏
+
+**目标与风险**
+真机（Android）反馈 4 点：①日期网格写死 `width: 50`，窄于 375 的机型 7 列放不下变成 6+1 错行，要求改为平分容器宽；②每次打开面板默认展开当前选中年的年份块；③左右滑切月拖动时相邻月是空白，要求能看到上月/下月数据；④Popup 内容统一避让 Android 系统导航栏（全屏 Modal 下底部被导航栏遮挡）。风险：`useWindowInsets` 在本仓 RN 0.88.1 构建中类型与运行时均未导出（查证 `types_generated/index.d.ts` 无此 API），改从 `react-native-safe-area-context` 的 `initialWindowMetrics`（启动时系统窗口 insets）兜底。
+
+**实际改动**
+
+- `src/components/TimeFilterPicker.tsx`：
+  - 布局平分：`weekday`/`cell` 由 `width: 50` 改 `flexGrow: 1 + flexShrink: 0 + flexBasis: '14.28%'`（每行恰好 7 列等宽撑满容器）；`monthCell` 由 `width: 87` 改 `flexBasis: '25%'`（每行 4 列平分）。注：纯 `flex: 1`（basis 0）在 wrap 容器里 35 格会挤成一行，必须用百分比 basis。
+  - 默认展开当前年：`visible` 变 true 时同步 `expanded = year`，用渲染期状态调整（`lastVisible` 对比 setState，React 官方推荐模式）而非 effect（避免 `set-state-in-effect` 级联渲染告警）。
+  - 三联滑切月：日视图改为「上一月/当月/下一月」三页并排轨道（`swipeMask` overflow hidden 裁剪 + 内层 `marginLeft: -maskW` 使当月居中），`swipeX` 1:1 跟手；松手按 25% 页宽/速度判向，先 `Animated.timing` 滑到相邻页再 `changeMonth` 换月并复位回当月居中。拖动全程相邻月数据可见，消除翻月空白。
+  - `panResponder` 去掉手动 `useMemo`（项目启用 React Compiler，手动 memo 的 deps 无法被编译器保留报 `preserve-manual-memoization`，改由编译器自动优化）。
+- `src/components/Popup.tsx`：底部 padding 改 `Math.max(useSafeAreaInsets().bottom, initialWindowMetrics?.insets.bottom ?? 0, 16)`——safe-area 实时 insets 与启动时系统窗口 insets（Android edge-to-edge 下含导航栏高度，Modal 内 safe-area 取不到时兜底）取最大，统一避让系统导航栏。
+
+**验证结果**
+
+- `pnpm typecheck` / eslint 两文件 0 error 0 warning。
+- Web 8093 无头 CDP：375 与 360 两种视口下日期网格均 7 列 5 行（W=375 列宽 50.1×7、W=360 列宽 48×7，`flexBasis` 平分）；年月视图月份行 4 列（W=375 列宽 87.8，右缘 363 不溢出）；打开面板进年月视图当前选中年 2026 默认展开（网格 h=112，2027/2028/2029 收起）；日视图轨道 DOM 实测 3 页并排（p0=上月 26–31 开头、p1=当月 1 号、p2=下月，各页 375 宽）；Popup 内容区 `paddingBottom` Web 下 16（无系统导航栏，取兜底值，Android 实机将取导航栏高度）。
+
+**待跟进**
+
+- 第④点（Android 系统导航栏避让）与真机手势未验证，仅 Web 验证。
 
 ### 2026-12-28 首版页面开发（类型/公共组件/四 tab 与详情页，全量实时数据）
 

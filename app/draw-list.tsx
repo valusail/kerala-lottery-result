@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, ScrollView, TextInput, RefreshControl, StyleSheet } from 'react-native';
-import { router } from 'expo-router';
+import { router, useCanGoBack } from 'expo-router';
 
 import { Images } from '@/src/assets/images';
 import { TimeFilterPicker } from '@/src/components/TimeFilterPicker';
 import { LotteryCard } from '@/src/components/LotteryCard';
+import { PageNavBar } from '@/src/components/PageNavBar';
 import { LinearGradient } from '@/src/components/LinearGradient';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
@@ -12,16 +13,16 @@ import { useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
 import { RESULT_CARD_STATUS } from '@/src/components/StatusBadge';
-import { formatDateDDMMYYYY, formatDateISO } from '@/src/utils/format';
+import { formatDateDDMMYYYY, formatDateISO, chunkPairs } from '@/src/utils/format';
 
-import type { ResultStatus } from '@/src/api/ts/result';
+import type { ResultStatus, ResultSummary } from '@/src/api/ts/result';
 
 /**
  * Result 详情页（Draw list 筛选页，设计 23:890 v2 "Detail page"）：
  * 「‹ Result」返回导航（160:773: 高44, chevron 24 @x12, 标题 Result 16/600 居中）
  * → 彩种 chips → 搜索框(黑放大镜+绿刷新) → 双日期 chip(– 分隔) →
  * 状态 tabs(渐变底+2px 绿下划线) → 双列开奖卡网格。
- * 入口：首页 Explore "See all"（router.push /draw-list）。
+ * 入口：首页 Explore "See all"（router.navigate /draw-list）。
  * 筛选：彩种/搜索/状态/日期范围本地过滤 results。
  */
 
@@ -37,6 +38,7 @@ const STATUS_TABS: { key: string; label: string; status?: ResultStatus }[] = [
 const M = 12; // 内容左右边距（375 屏，内容 351 → 各 12）
 
 export default function DrawListScreen() {
+  const canGoBack = useCanGoBack();
   const { data: lotteries } = useLotteries();
   const results = useResults({ pageSize: 50 });
   const [lotCode, setLotCode] = useState<string | null>(null);
@@ -75,24 +77,28 @@ export default function DrawListScreen() {
     });
   }, [results.data, lotCode, statusFilter, fromDate, toDate, query]);
 
-  const openDetail = (id: string) => router.push({ pathname: '/draw-detail', params: { id } });
+  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id } });
+
+  /** 网格单元（与首页同款：列内 flex 1 等分，行内 columnGap 8 卡距）。 */
+  const renderGridCard = (item: ResultSummary) => {
+    const st = RESULT_CARD_STATUS[item.status];
+    return (
+      <View style={styles.gridCol}>
+        <LotteryCard
+          item={item}
+          meta={metaByCode.get(item.lotteryCode)}
+          onPress={() => openDetail(item.id)}
+          statusLabelOverride={st.label}
+          statusColorOverride={st.color}
+        />
+      </View>
+    );
+  };
 
   return (
     <View style={styles.screen}>
-      {/* Result 导航（160:773）：chevron 24 @x12 + 居中标题 Result 16/600 */}
-      <View style={styles.nav}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.navBack}
-          onPress={() => router.back()}
-        >
-          <Image source={Images.chevronLeft} style={styles.navBackIcon} resizeMode="contain" />
-        </Pressable>
-        <Text style={styles.navTitle} numberOfLines={1}>
-          Result
-        </Text>
-      </View>
+      {/* Result 导航（160:773）：状态栏避让 + chevron 24 @x12 + 居中标题 Result 16/600 */}
+      <PageNavBar title="Result" onBack={() => (canGoBack ? router.back() : router.navigate('/'))} />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -184,20 +190,12 @@ export default function DrawListScreen() {
           <EmptyState title="No matching draws" subtitle="No draws match the current filters." />
         ) : (
           <View style={styles.grid}>
-            {items.map((item) => {
-              const st = RESULT_CARD_STATUS[item.status];
-              return (
-                <View key={item.id} style={styles.gridCol}>
-                  <LotteryCard
-                    item={item}
-                    meta={metaByCode.get(item.lotteryCode)}
-                    onPress={() => openDetail(item.id)}
-                    statusLabelOverride={st.label}
-                    statusColorOverride={st.color}
-                  />
-                </View>
-              );
-            })}
+            {chunkPairs(items).map(([first, second]) => (
+              <View key={first.id} style={styles.gridRow}>
+                {renderGridCard(first)}
+                {second ? renderGridCard(second) : <View style={styles.gridCol} />}
+              </View>
+            ))}
           </View>
         )}
       </ScrollView>
@@ -365,14 +363,16 @@ const styles = StyleSheet.create({
   },
   /* 双列网格（与首页一致：左右外边距 10、卡间距 8、行距 10，卡宽随屏宽自适应） */
   grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     marginHorizontal: 10,
     marginTop: 12,
     rowGap: 10,
+  },
+  gridRow: {
+    flexDirection: 'row',
     columnGap: 8,
   },
+  /* 原生 Yoga 不解析 CSS calc() 也不信任 flexWrap+flex:1 换行；按行 flex 1 等分即 (可用宽-8)/2。 */
   gridCol: {
-    width: 'calc((100% - 8px) / 2)',
+    flex: 1,
   },
 });

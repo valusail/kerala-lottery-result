@@ -49,6 +49,12 @@ export function formatDateDDMMYYYY(iso: string | Date): string {
   return `${pad(d)}/${pad(m)}/${y}`;
 }
 
+/** 日期转 `YYYY/MM/DD`（按 Asia/Kolkata；设计 26:1454 票检页 26:1510 显示 2026/12/21）。 */
+export function formatYearSlashMonthSlashDay(iso: string | Date): string {
+  const { y, m, d } = zonedParts(iso);
+  return `${y}/${pad(m)}/${pad(d)}`;
+}
+
 /** 日期转 `YYYY-MM-DD`（按 Asia/Kolkata，供接口 from/to）。 */
 export function formatDateISO(iso: string | Date): string {
   const { y, m, d } = zonedParts(iso);
@@ -152,4 +158,13 @@ export function ticketSeries(value: string): string {
 
 export function isWeb(): boolean {
   return Platform.OS === 'web';
+}
+
+/** 双列网格分行（原生 Yoga 不信任 flexWrap + flex:1 的换行）：每 2 个一组，末组不足 2 个留空位。 */
+export function chunkPairs<T>(items: T[]): [T, T | undefined][] {
+  const rows: [T, T | undefined][] = [];
+  for (let i = 0; i < items.length; i += 2) {
+    rows.push([items[i], items[i + 1]]);
+  }
+  return rows;
 }

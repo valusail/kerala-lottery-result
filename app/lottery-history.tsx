@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, TextInput, ScrollView, StyleSheet, RefreshControl } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 
 import { Images } from '@/src/assets/images';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
+import { PageNavBar } from '@/src/components/PageNavBar';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
 import { Toast } from '@/src/lib/toast';
@@ -24,6 +25,7 @@ function copyText(value: string, label = 'Copied'): void {
 
 /** 单彩种历史开奖列表（设计 40:3992）：导航 + 金色概览卡 + 搜索 + 结果卡列表。 */
 export default function LotteryHistoryScreen() {
+  const canGoBack = useCanGoBack();
   const { code } = useLocalSearchParams<{ code?: string }>();
   const { data: lotteries } = useLotteries();
   const meta = lotteries?.find((m) => m.code === code) ?? lotteries?.find((m) => m.shortCode === code);
@@ -47,31 +49,23 @@ export default function LotteryHistoryScreen() {
   const weekday = meta?.drawWeekday ? WEEKDAYS[meta.drawWeekday - 1] : '';
 
   const openDetail = (item: ResultSummary) => {
-    router.push({ pathname: '/draw-detail', params: { id: item.id } });
+    router.navigate({ pathname: '/draw-detail', params: { id: item.id } });
   };
 
   return (
     <View style={styles.screen}>
-      {/* 导航（40:4095）：返回 24 + 标题/副标题 + 右侧星标 */}
-      <View style={styles.nav}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.navBack}
-          onPress={() => router.back()}
-        >
-          <Image source={Images.chevronLeft} style={styles.navBackIcon} resizeMode="contain" />
-        </Pressable>
-        <View style={styles.navTitleBlock}>
-          <Text style={styles.navTitle} numberOfLines={1}>
-            {meta?.name ?? code ?? 'Draws'} · {latest?.drawNo ?? code}
-          </Text>
-          <Text style={styles.navSubtitle}>{[weekday, `${drawsCount} Draws`].filter(Boolean).join(' · ')}</Text>
-        </View>
-        <View style={styles.navStarBox}>
-          <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />
-        </View>
-      </View>
+      {/* 导航（40:4095）：状态栏避让 + 返回 24 + 左对齐标题/副标题 + 右侧星标 */}
+      <PageNavBar
+        align="left"
+        title={`${meta?.name ?? code ?? 'Draws'} · ${latest?.drawNo ?? code}`}
+        subtitle={[weekday, `${drawsCount} Draws`].filter(Boolean).join(' · ')}
+        onBack={() => (canGoBack ? router.back() : router.navigate('/history'))}
+        right={
+          <View style={styles.navStarBox}>
+            <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />
+          </View>
+        }
+      />
 
       {results.isLoading ? (
         <ListSkeleton rows={4} />
@@ -203,38 +197,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
-  },
-  nav: {
-    height: 44,
-    backgroundColor: Colors.background,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 12,
-    paddingRight: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  navBack: {
-    width: 24,
-    height: 24,
-  },
-  navBackIcon: {
-    width: 24,
-    height: 24,
-  },
-  navTitleBlock: {
-    flex: 1,
-    marginLeft: 14,
-  },
-  navTitle: {
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.semibold,
-    color: Colors.text,
-  },
-  navSubtitle: {
-    marginTop: 4,
-    fontSize: FontSize.sm,
-    color: Colors.muted,
   },
   navStarBox: {
     position: 'absolute',

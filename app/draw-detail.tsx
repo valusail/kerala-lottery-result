@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { View, Text, Image, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { View, Text, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
+import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
 
-import { Images } from '@/src/assets/images';
 import { CardSkeleton } from '@/src/components/Skeleton';
 import { ErrorState } from '@/src/components/EmptyState';
+import { PageNavBar } from '@/src/components/PageNavBar';
 import { PrizeTierCard, NumberFinder, filterPrizesByQuery } from '@/src/components/PrizeTierCard';
 import { useResultDetail, useResultSource } from '@/src/hooks/useResultDetail';
 import { Toast } from '@/src/lib/toast';
@@ -12,6 +12,7 @@ import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatDateDDMMYYYY, formatDrawTime } from '@/src/utils/format';
 
 export default function DrawDetailScreen() {
+  const canGoBack = useCanGoBack();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const resultId = id ?? null;
   const detail = useResultDetail(resultId);
@@ -33,22 +34,11 @@ export default function DrawDetailScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* 顶部导航（23:201）：chevron 24 + 居中标题 "Name · CODE" 16/600 */}
-      <View style={styles.nav}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.navBack}
-          onPress={() => router.back()}
-        >
-          <Image source={Images.chevronLeft} style={styles.navBackIcon} resizeMode="contain" />
-        </Pressable>
-        {d ? (
-          <Text style={styles.navTitle} numberOfLines={1}>
-            {d.lotteryName} · {d.drawNo}
-          </Text>
-        ) : null}
-      </View>
+      {/* 顶部导航（23:201）：状态栏避让 + chevron 24 + 居中标题 "Name · CODE" 16/600 */}
+      <PageNavBar
+        title={d ? `${d.lotteryName} · ${d.drawNo}` : undefined}
+        onBack={() => (canGoBack ? router.back() : router.navigate('/draw-list'))}
+      />
 
       {detail.isLoading ? (
         <CardSkeleton />
@@ -129,35 +119,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
-  },
-  nav: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.background,
-    /* 二级页导航底部灰线（设计 23:890/40:3992 实测 #DDE2DE≈border） */
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  navBack: {
-    position: 'absolute',
-    left: Space.x6,
-    top: 10,
-    width: 24,
-    height: 24,
-  },
-  navBackIcon: {
-    width: 24,
-    height: 24,
-  },
-  navTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.semibold,
-    color: Colors.text,
-    lineHeight: 19,
-    overflow: 'hidden',
   },
   content: {
     paddingHorizontal: Space.x6,

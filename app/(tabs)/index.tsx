@@ -11,6 +11,7 @@ import { TodayDrawCard } from '@/src/components/TodayDrawCard';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
+import { chunkPairs } from '@/src/utils/format';
 
 import type { ResultSummary } from '@/src/api/ts/result';
 
@@ -23,7 +24,7 @@ export default function HomeScreen() {
   const exploreItems = today.data?.items ?? [];
   const metaByCode = new Map((lotteries ?? []).map((m) => [m.code, m]));
 
-  const openDetail = (id: string) => router.push({ pathname: '/draw-detail', params: { id } });
+  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id } });
 
   return (
     <View style={styles.screen}>
@@ -46,7 +47,7 @@ export default function HomeScreen() {
 
         <View style={styles.exploreHead}>
           <Text style={styles.sectionTitle}>Explore</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/draw-list')} style={styles.seeAll}>
+          <Pressable accessibilityRole="button" onPress={() => router.navigate('/draw-list')} style={styles.seeAll}>
             <Text style={styles.seeAllText}>See all</Text>
             <Image source={Images.chevronRightMuted} style={styles.seeAllChevron} resizeMode="contain" />
           </Pressable>
@@ -64,9 +65,26 @@ export default function HomeScreen() {
           <EmptyState title="No draws published yet" subtitle="Check back after the next draw window." />
         ) : (
           <View style={styles.grid}>
-            {exploreItems.map((item) => (
-              <View key={item.id} style={styles.gridCol}>
-                <LotteryCard item={item} meta={metaByCode.get(item.lotteryCode)} onPress={() => openDetail(item.id)} />
+            {chunkPairs(exploreItems).map(([first, second]) => (
+              <View key={first.id} style={styles.gridRow}>
+                <View style={styles.gridCol}>
+                  <LotteryCard
+                    item={first}
+                    meta={metaByCode.get(first.lotteryCode)}
+                    onPress={() => openDetail(first.id)}
+                  />
+                </View>
+                {second ? (
+                  <View style={styles.gridCol}>
+                    <LotteryCard
+                      item={second}
+                      meta={metaByCode.get(second.lotteryCode)}
+                      onPress={() => openDetail(second.id)}
+                    />
+                  </View>
+                ) : (
+                  <View style={styles.gridCol} />
+                )}
               </View>
             ))}
           </View>
@@ -117,13 +135,15 @@ const styles = StyleSheet.create({
   },
   /* 双列网格（用户标注：左右外边距 10、卡间距 8、行距 40，卡宽随屏宽自适应） */
   grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     marginHorizontal: 10,
     rowGap: 10,
+  },
+  gridRow: {
+    flexDirection: 'row',
     columnGap: 8,
   },
   gridCol: {
-    width: 'calc((100% - 8px) / 2)',
+    /* 原生 Yoga 不解析 CSS calc() 也不信任 flexWrap+flex:1 换行；按行 flex 1 等分即 (可用宽-8)/2。 */
+    flex: 1,
   },
 });

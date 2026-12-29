@@ -23,7 +23,7 @@ import {
   TextStyle,
   type StyleProp,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { Colors, FontSize, FontWeight } from '@/src/theme';
@@ -89,7 +89,11 @@ export function Popup({
   headerStyle,
   closeIconColor = Colors.muted,
 }: PopupProps) {
-  const { bottom } = useSafeAreaInsets();
+  // 底部统一避让系统导航栏: 取 safe-area 实时 insets、启动时系统窗口 insets(initialWindowMetrics,
+  // Android edge-to-edge 下含导航栏高度, Modal 内 useSafeAreaInsets 可能取不到时兜底)、最小 16 三者最大
+  const { bottom: safeBottom } = useSafeAreaInsets();
+  const sysBottom = initialWindowMetrics?.insets.bottom ?? 0;
+  const bottom = Math.max(safeBottom, sysBottom, 16);
   const [showModal, setShowModal] = useState(false);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [keyboardTop, setKeyboardTop] = useState<number>();
@@ -222,7 +226,7 @@ export function Popup({
             contentFullHeight && styles.contentFullHeight,
             {
               backgroundColor: contentBg,
-              paddingBottom: contentFullHeight ? 0 : Math.max(bottom, 16),
+              paddingBottom: contentFullHeight ? 0 : bottom,
               opacity: contentOpacity,
               transform: [{ translateY: contentTranslateY }],
             },
