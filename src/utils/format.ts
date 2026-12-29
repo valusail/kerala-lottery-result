@@ -36,6 +36,13 @@ export function todayInBusinessTz(): string {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 
+/** 当天在 Asia/Kolkata 的星期（1=周一…7=周日）。 */
+export function todayWeekdayInBusinessTz(): number {
+  const { y, m, d } = zonedParts(new Date());
+  const js = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=周日…6=周六
+  return js === 0 ? 7 : js;
+}
+
 /** 日期转 `DD/MM/YYYY`（按 Asia/Kolkata）。 */
 export function formatDateDDMMYYYY(iso: string | Date): string {
   const { y, m, d } = zonedParts(iso);
@@ -55,16 +62,30 @@ export function formatWeekday(iso: string | Date): string {
   return date.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
 }
 
-/** 开奖时间 `HH:mm` → `3:00 PM`。 */
+/** 开奖时间 `HH:mm` → `3:00 PM`；完整 ISO 按 Asia/Kolkata 转 12 小时制。 */
 export function formatDrawTime(time: string | null): string | null {
   if (!time) return null;
-  const [hRaw, mRaw] = time.split(':');
-  let h = Number(hRaw);
-  const m = Number(mRaw);
-  if (Number.isNaN(h)) return time;
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 || 12;
-  return `${h}:${pad(m)} ${suffix}`;
+  if (/^\d{1,2}(:\d{2}){1,2}$/.test(time)) {
+    const [hRaw, mRaw = '00'] = time.split(':');
+    let h = Number(hRaw);
+    const m = Number(mRaw);
+    if (Number.isNaN(h)) return time;
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${pad(m)} ${suffix}`;
+  }
+  try {
+    const { ms } = zonedParts(time);
+    const t = new Date(ms);
+    let h = t.getUTCHours();
+    const m = t.getUTCMinutes();
+    const s = t.getUTCSeconds();
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${pad(m)}${s ? `:${pad(s)}` : ''} ${suffix}`;
+  } catch {
+    return time;
+  }
 }
 
 /** `HH:mm:ss` 或 ISO 时间 → `15:12`。 */

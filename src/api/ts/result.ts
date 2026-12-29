@@ -30,6 +30,10 @@ export interface ResultSummary {
   completeness: Completeness;
   /** 一等奖金额（字符串，₹），可能为空。 */
   firstPrize: string | null;
+  /** 一等奖号码（含系列，如 `BJ 834015`），未公布为空。 */
+  firstPrizeNumber?: string | null;
+  /** 一等奖地区，未公布为空。 */
+  firstPrizeRegion?: string | null;
   /** 彩票票面价格（字符串，₹）。 */
   ticketPrice: string | null;
 }

@@ -2,7 +2,20 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { create, isAxiosError, isCancel } from 'axios';
 
+import { mockDispatch } from '@/src/api/mock';
+
 import type { ApiResult } from '@/src/types';
+
+/**
+ * 本地 mock 开关（EXPO_PUBLIC_USE_MOCK=1，见 .env.development）。
+ * 开启时 request() 优先走 mockDispatch，未命中回落真实网关；
+ * 正式联调时删除该开关、mock.ts 与下方注入即可，API 函数无需改动。
+ */
+export const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === '1';
+
+function mockLatency(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 350));
+}
 
 export interface RequestOptions {
   path: `/${string}`;
@@ -90,6 +103,15 @@ export async function request<T>({
   signal,
 }: RequestOptions): Promise<ApiResult<T>> {
   if (!/^\/(?!\/)[^\\]*$/.test(path)) throw new RequestError('configuration');
+  // 本地 mock：命中直接返回，未命中回落真实请求。上线删除此段即可。
+  if (USE_MOCK && !signal?.aborted) {
+    const mocked = mockDispatch(method, path, params, data);
+    if (mocked) {
+      await mockLatency();
+      if (signal?.aborted) throw new RequestError('cancelled');
+      return mocked as ApiResult<T>;
+    }
+  }
   const baseURL = gatewayBaseUrl();
   try {
     const response = await gateway.request<unknown>({
