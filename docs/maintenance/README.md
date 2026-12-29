@@ -2,25 +2,25 @@
 
 ## 文件职责
 
-| 入口                                                                                                                                             | 职责和修改边界                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `app/_layout.tsx`、`app/(tabs)/_layout.tsx`                                                                                                      | 根 Stack、错误恢复、SafeArea、QueryClientProvider、ToastHost、四个 Tab（自定义 TabBar 渲染）和独立详情页。保留 `(tabs)` 返回锚点。         |
-| `app/+html.tsx`、`app/+not-found.tsx`                                                                                                            | Web 文档、滚动重置、页面标题和找不到页面时的返回入口。                                                                                     |
-| `app/(tabs)/index.tsx`、`check.tsx`、`history.tsx`、`settings.tsx`                                                                               | 首页（今日开奖 + Explore）、号码核验、彩种中心、设置。数据全部走 React Query 实时请求，无写死业务数据。                                    |
-| `app/draw-detail.tsx`、`app/lottery-history.tsx`                                                                                                 | 开奖详情（奖级卡 + Find your number 本地过滤 + 来源追溯 + 官方核验）与单彩种历史。                                                         |
-| `src/components/TabBar.tsx`、`PageHeader.tsx`、`LotteryCard.tsx`、`StatusBadge.tsx`                                                              | 四个 tab 公用的底部标签栏、顶部 Logo 头、开奖卡片、结果状态标签（文案随 A4 状态枚举定稿调整）。                                            |
-| `src/components/Popup.tsx`、`src/lib/toast.tsx`、`Skeleton.tsx`、`EmptyState.tsx`、`FilterChips.tsx`、`DateRangePicker.tsx`、`PrizeTierCard.tsx` | 通用弹框（移植 remittance）、全局 Toast 单例（Toast.show/loading/hide）、骨架屏、空态/错误态、筛选 chips、日历区间选择、奖级卡与号码搜索。 |
-| `src/components/PlaceholderScreen.tsx`、`src/theme.ts`                                                                                           | 占位页（现由 ErrorBoundary 使用）和全部设计变量（色值/字号/圆角/间距取自 Figma DSL 节点 22:174）。                                         |
-| `src/assets/images.ts`                                                                                                                           | 图片资源唯一出口（require 常量枚举，按功能命名）。切换图片只改此文件，页面不动。素材在 `assets/images/`。                                  |
-| `src/api/client.ts`、`src/api/ts/common.ts`、`src/types/index.ts`                                                                                | Axios 请求、网关响应归一化、公共类型。                                                                                                     |
-| `src/api/ts/result.ts`、`src/api/results.ts`                                                                                                     | 结果业务 DTO（ResultStatus 六态）与端点函数（lotteries/results/detail/source/ticket-check）。                                              |
-| `src/hooks/useLotteries.ts`、`useResults.ts`、`useResultDetail.ts`                                                                               | 服务端状态查询/核验 mutation，staleTime 分层（30min/60s/5min/10min）。                                                                     |
-| `src/lib/query-client.ts`                                                                                                                        | 共享查询客户端，30 秒内数据保持新鲜，失败默认重试一次，窗口聚焦不自动请求。                                                                |
-| `src/utils/format.ts`                                                                                                                            | 日期（Asia/Kolkata、DD/MM/YYYY 展示）、印度数字金额、星期、号码标准化等纯函数。                                                            |
-| `metro.config.js`、`scripts/metro-gateway-proxy.js`                                                                                              | 本机 Web 开发同源代理。只接收回环地址访问，只转发约定请求头。静态站点和原生客户端直连网关。                                                |
-| `.env.development`、`eas.json`、`app.config.js`                                                                                                  | 分环境的公开配置和 Web 部署前缀。开发和 test 共用临时网关，pre 和 prod 无默认网关。                                                        |
-| `scripts/run-expo.sh`、`scripts/build-web.sh`、`scripts/build-test-local-android.sh`、`scripts/deploy-pages-test.sh`                             | 版本更新、原生云构建、Web 静态导出、本地 APK 和独立的测试站点发布。命令见[项目说明](../../README.md)。                                     |
-| `react-native.config.js`、`src/components/VConsoleStub.tsx`、`patches/`                                                                          | 与 Metro、pnpm 工作区共同控制 Android 调试模块的 JS 解析和原生自动链接。升级 vConsole 时需复核补丁。                                       |
+| 入口                                                                                                                                              | 职责和修改边界                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/_layout.tsx`、`app/(tabs)/_layout.tsx`                                                                                                       | 根 Stack、错误恢复、SafeArea、QueryClientProvider、ToastHost、四个 Tab（自定义 TabBar 渲染）和独立详情页。保留 `(tabs)` 返回锚点。                                                            |
+| `app/+html.tsx`、`app/+not-found.tsx`                                                                                                             | Web 文档、滚动重置、页面标题和找不到页面时的返回入口。                                                                                                                                        |
+| `app/(tabs)/index.tsx`、`check.tsx`、`history.tsx`、`settings.tsx`                                                                                | 首页（今日开奖 + Explore）、号码核验、彩种中心、设置。数据全部走 React Query 实时请求，无写死业务数据。                                                                                       |
+| `app/draw-detail.tsx`、`app/lottery-history.tsx`                                                                                                  | 开奖详情（奖级卡 + Find your number 本地过滤 + 来源追溯 + 官方核验）与单彩种历史。                                                                                                            |
+| `src/components/TabBar.tsx`、`PageHeader.tsx`、`LotteryCard.tsx`、`StatusBadge.tsx`                                                               | 四个 tab 公用的底部标签栏、顶部 Logo 头、开奖卡片、结果状态标签（文案随 A4 状态枚举定稿调整）。                                                                                               |
+| `src/components/Popup.tsx`、`src/lib/toast.tsx`、`Skeleton.tsx`、`EmptyState.tsx`、`FilterChips.tsx`、`TimeFilterPicker.tsx`、`PrizeTierCard.tsx` | 通用弹框（移植 remittance）、全局 Toast 单例（Toast.show/loading/hide）、骨架屏、空态/错误态、筛选 chips、时间筛选单月日历弹框（45:1037 日视图 + 45:1708 年月手风琴视图）、奖级卡与号码搜索。 |
+| `src/components/PlaceholderScreen.tsx`、`src/theme.ts`                                                                                            | 占位页（现由 ErrorBoundary 使用）和全部设计变量（色值/字号/圆角/间距取自 Figma DSL 节点 22:174）。                                                                                            |
+| `src/assets/images.ts`                                                                                                                            | 图片资源唯一出口（require 常量枚举，按功能命名）。切换图片只改此文件，页面不动。素材在 `assets/images/`。                                                                                     |
+| `src/api/client.ts`、`src/api/ts/common.ts`、`src/types/index.ts`                                                                                 | Axios 请求、网关响应归一化、公共类型。                                                                                                                                                        |
+| `src/api/ts/result.ts`、`src/api/results.ts`                                                                                                      | 结果业务 DTO（ResultStatus 六态）与端点函数（lotteries/results/detail/source/ticket-check）。                                                                                                 |
+| `src/hooks/useLotteries.ts`、`useResults.ts`、`useResultDetail.ts`                                                                                | 服务端状态查询/核验 mutation，staleTime 分层（30min/60s/5min/10min）。                                                                                                                        |
+| `src/lib/query-client.ts`                                                                                                                         | 共享查询客户端，30 秒内数据保持新鲜，失败默认重试一次，窗口聚焦不自动请求。                                                                                                                   |
+| `src/utils/format.ts`                                                                                                                             | 日期（Asia/Kolkata、DD/MM/YYYY 展示）、印度数字金额、星期、号码标准化等纯函数。                                                                                                               |
+| `metro.config.js`、`scripts/metro-gateway-proxy.js`                                                                                               | 本机 Web 开发同源代理。只接收回环地址访问，只转发约定请求头。静态站点和原生客户端直连网关。                                                                                                   |
+| `.env.development`、`eas.json`、`app.config.js`                                                                                                   | 分环境的公开配置和 Web 部署前缀。开发和 test 共用临时网关，pre 和 prod 无默认网关。                                                                                                           |
+| `scripts/run-expo.sh`、`scripts/build-web.sh`、`scripts/build-test-local-android.sh`、`scripts/deploy-pages-test.sh`                              | 版本更新、原生云构建、Web 静态导出、本地 APK 和独立的测试站点发布。命令见[项目说明](../../README.md)。                                                                                        |
+| `react-native.config.js`、`src/components/VConsoleStub.tsx`、`patches/`                                                                           | 与 Metro、pnpm 工作区共同控制 Android 调试模块的 JS 解析和原生自动链接。升级 vConsole 时需复核补丁。                                                                                          |
 
 ## 注意事项
 
@@ -31,6 +31,210 @@
 - 当前原生包标识为开发占位值，本地 APK 使用 Android Debug 证书。正式发布前需确认应用标识、签名、EAS 项目及环境网关。不要把其他项目的部署目标直接复制到这里。
 
 ## 维护记录
+
+### 2026-12-29 Search 页 Select Draw 默认选中首卡（呈现设计 26:1548 选中态）
+
+**目标与风险**
+用户反馈"数据里缺少这种状态的卡片"：Select Draw 行进页全是灰色未选态，看不到设计稿首卡绿色选中态（渐变底 + 金色 BT 圆片 + 白字）。非 mock 数据缺字段，而是初始无选中。改动为交互默认值，需不覆盖用户手动选择。
+
+**实际改动**
+
+- `app/(tabs)/check.tsx`：`useRef` 标记仅初始化一次——lotteries 首次加载完成时把 `selectedLotteryCode` 设为 `lotteries[0].code`（与设计稿一致），之后用户点选/Reset 均不被 effect 覆盖。
+
+**验证结果**
+
+- `pnpm typecheck` / `lint` / 该文件 prettier 全绿。
+- Expo Web 8096 375×812 `/check`：首卡 Bhagyathara 渲染为选中态（DOM 实测 backgroundImage = 108.8deg #087D51→#075B49 渐变、名称白字、BT 圆片金色），与设计 26:1548 一致；点其他卡切换正常。
+
+### 2026-12-28 Search 页三处设计偏差修正（缺口 / 广告边距 / Notice 报错卡，设计 26:1454）
+
+**目标与风险**
+用户对照 Figma 26:1454（`Search_提示`）标出三处偏差：① Select Draw 票卡缺设计稿的"缺口"（撕票半圆）；② 广告区应距页面左右有间距；③ 报错提示与设计不一致。设计值经 Figma REST（figma-rest-token）逐节点核对（`/tmp/kl-261454/`：node.json + 26:1521/26:1548/26:1561/26:1650 DSL + 3x 导出图 + 缺口像素采样）。
+
+**实际改动**
+
+- `app/(tabs)/check.tsx` 票卡缺口：设计稿 26:1548 为整卡 Subtract（9.6×9.6 圆跨卡上下边缘各半，左 x=110.1，缺口透明露出父级白卡），旧实现 `top/bottom: -5` 让半圆被 `overflow:hidden` 全裁掉且用 #D9D9D9 实心。改为 `tearHoleTop/Bottom`（top/bottom: -4.8、`backgroundColor: Colors.surface`），与白大卡底色一致即视觉"挖洞"。
+- `app/(tabs)/check.tsx` 广告边距：APNIC 广告卡包一层 `adSlot`（`marginHorizontal: Space.x8` = 12，与首页 adSlot 同口径；375 屏内 351 宽 = 左右各 12，对应设计 x=4447/4435）。`AdCard` 组件本身不加 inset，首页不受影响（实测首页广告仍 12/12、351 宽）。
+- `app/(tabs)/check.tsx` Notice 报错卡（26:1650）：旧实现是白卡内 10px 棕字 `hint`；设计为独立红卡——351×58 r12、底 #EB3E3E@13%、描边 #EB3E3E 0.5、16×16 警告图标（左 10、垂直居中）+ Inter/Medium 14 #EB3E3E（左 38、两行）。文案对齐设计原字 "Please enter at least 4 digits to search(e.g. 6935,BT 236935)"。
+- `src/assets/images.ts` + `assets/images/ic-warning.png`：新增 `icWarning`（设计 26:1647 "Attention (注意)" @4x 导出，#EB3E3E 红三角）。
+
+**验证结果**
+
+- `pnpm typecheck` / `pnpm lint` / `pnpm format:check` 全绿。
+- Expo Web 8096（375×812）：`/check` 输入 2 位数字 → Notice 红卡渲染（left 16 / 宽 343，含 0.5 描边；与设计 12+12 内容边距一致，误差在描边线宽内）；Select Draw 票卡上下各露出白色半圆缺口（x≈110）；APNIC 广告卡 left/right 各 16（12 边距 + 卡片自身在 ScrollView 内）。首页 `/` 回归：广告卡仍 12/12、351 宽，无回归。
+
+**待跟进**
+
+- 缺口在原生端的"透出白卡"依赖票卡父级白大卡底色恒为白（Colors.surface）；若未来主题换色需同步。
+
+### 2026-12-28 Lotteries tab（彩种中心 `/history`）按设计 40:4138 还原 + TabBar/PageHeader 共享组件对齐
+
+**目标与风险**
+Lotteries tab（`app/(tabs)/history.tsx`）按 Figma 40:4138（彩种中心页）整页高还原；设计值经 Figma REST（figma-rest-token）逐节点核对（`tmp/figma-404138/`：node.json + props.txt + 参考图）。改动涉及 4 个共享组件/工具，除本页外会波及其余 3 个 tab，需逐页复验无回归。
+
+**实际改动**
+
+- `app/(tabs)/history.tsx`：整页重写——标题区（Kerala State Lotteries 20/700 + 副题 12/400 #5E6662，页头底→标题 15）；Weekly/Bumper 分类分段卡（351×44 白底 r12 1px 描边，选中列 14/600 主色 + 底部 116×2 `#075B49` 指示线贴列内 left 27）；彩种卡列表（351×170 r12 白底 1px #000@10%，卡间距 12）。卡内结构按 DSL 40:4152/40:4162：顶行(星期徽章 24×24 r4 #FBC64E + 星期 12/400 左 / 时间或"Draws today"胶囊右) → 名称 20/700 + 马拉雅拉姆副名 12/400(间距 8) + 奖金额(#FEF3C7 r6 #92460D)/票面价(#F2F2F2 r6 #5E6662)双胶囊(间距 6/8) → 分割线 1px #000@10% → 底行"Weekly Draw · 3:00 PM" 12/400 左 + "View Details ›" 12/600 主色 右。时间展示层 `15:00`→`3:00 PM`（`formatDrawTime` 12 小时制）。"Draws today" 判定用 Asia/Kolkata 当日星期（`todayWeekdayInBusinessTz`），命中当日彩种卡右端渲染绿胶囊（#E8F3EB，4×4 点 + 12/400 主色），其余卡渲染灰时间胶囊（#5F5F5F@9%）。
+- `src/utils/format.ts`：新增 `todayWeekdayInBusinessTz()`（Asia/Kolkata 当日 1=周一…7=周日）。
+- `src/components/PageHeader.tsx`：新增 `withHeaderShadow` prop（页头行投影 0/1 r2 #000@10%，web boxShadow / 原生 shadow*）；logo 圆角改 6（40:4269）、字标图改 134×12（40:4291）、Results 行距 8 + 14/600。Lotteries 页改用 `withHeaderShadow`（设计 40:4266 页头为投影、无 1px 灰线）。
+- `src/components/TabBar.tsx`：按 40:4231 标签栏 DSL 对齐——整栏 60 高（上下各 8 内边距）、图标 24→28×28、标签 12/lh11 固定 16 高（12:235 区段）。4 个 tab 共用，选中态仍为 12/600 主色 + 选中图标素材。
+- `src/components/AdCard.tsx`：修复未提交的坏行（`inset ? styles.cardInset : null` 的 `inset`/`cardInset` 均不存在，挡全仓 typecheck），改为 `[styles.card, h ? { height: h } : null]`。
+
+**验证结果**
+
+- `pnpm typecheck` / `pnpm lint` / 5 个改动文件 `prettier --check` 全通过。
+- Expo Web 8095（375×812 mobile 视口）渲染 `/history`：Weekly 与 Bumper 两态逐节点量取（标题 y75、副题 y105、分段卡 133、卡 189/371、指示线 x40 116×2、胶囊底色、TabBar 28 图标 60 高、页头投影）与 40:4138 DSL 一致；横向无溢出；长名（Suvarna Keralam 等 5 个）不截断。
+- 脚本验收：`tmp/figma-404138/design.json`（36 项，5 类）+ `render.json` 跑 `scripts/check.py` → **pass / 100 分，0 差异**。
+- 其余 3 个 tab（首页/搜索/设置）共享 PageHeader/TabBar，改动均为尺寸/圆角/行距微调，方向与设计一致；整页回归截图本次未逐张重做。
+
+**待跟进**
+
+- 原生（iOS/Android）端 shadow/elevation 与 web boxShadow 表现可能略有差异，真机需抽查页头投影与 TabBar。
+- `tmp/figma-404138/` 为本次验收临时目录（参考图 + DSL 快照 + design/render.json），可随下次验收覆盖。
+
+### 2026-12-28 首页顶部今日卡（12:392）对齐 + Explore 卡间距/半圆修订（用户标注稿）
+
+**目标与风险**
+用户逐条标注修订首页：① 今日卡（12:392）对齐设计稿；② Explore 卡左右外边距 10、卡间距 8（此前 12/11 使卡偏窄）；③ 票条小半圆须贴卡片左右边缘、做成"透明裁穿"（透出页面背景 #EFF5F1），此前灰色实心圆且随固定 186 宽票条定位在卡变宽后跑到卡内；④ 两行卡间距按标注 40。
+
+**实际改动**
+
+- `src/components/TodayDrawCard.tsx`：全部文本/区块改按 12:392 DSL 绝对定位——"Today's Draw" 12/600 @0.7 (10,10)、名称 24/700 (10,31)、状态 pill（白 r12 h24，4×4 #075B49 点 + 12/400 黑字）(276,10) 贴右上、meta 行 (11,64)（票券 14 + 期号 12/600 左 / 时钟 14 + 时间 12/400 @0.7 右）、白内卡 (10,93) 331×50（插画 35×34 @ 内(10,9)、标题 16/700 @ x87 y10、副 12/400 灰 y33）、source 行 12/400 @0.5 (11,153)。
+- `app/(tabs)/index.tsx`：Explore 网格 `marginHorizontal 12→10`、`columnGap 11→8`、`rowGap→40`（用户标注），`gridCol` 宽度 `calc((100% − 8px)/2)`。
+- `src/components/LotteryCard.tsx`：票条/虚线改随卡宽铺满（`stripWrap` 左右贴边、虚线 left/right 7）；两个小半圆改贴卡左右边缘（圆心 `left:-5` / `right:-5`，10×10 下半咬进绿条）、填充改 `Colors.background`（#EFF5F1）= 透明裁穿透出背景；中部三行文本按 66:4322 设计坐标（y36/55/74）绝对定位、`includeFontPadding:false`。
+
+**验证结果**
+
+- `pnpm typecheck` / `pnpm lint` / `pnpm format:check` 全绿。
+- 本机 8082（375×812）：今日卡各区块位置与设计 12:392 一致；Explore 卡左右 10 间距、卡宽自适应变宽；半圆实测背景色 rgb(239,245,241)=#EFF5F1、圆心贴卡左右边缘（left -5 / 右贴边）；绿虚线 #37A77D 与绿票条顶边紧贴（虚线 y=96 / 绿条 y=97）、绿不盖线、无白缝。
+
+**待跟进**
+行间距 40 为按用户标注稿取值（设计 DSL 原值约 10），若后续以 DSL 为准需回调。
+
+### 2026-12-28 设置页 UI 按新设计稿还原（40:3398 / 40:3987）+ Switch 抽公共组件
+
+**目标与风险**
+设置页设计稿已更新为 40:3398（开关 ON + System 选中整页态）与 40:3987（开关 OFF 组件态），整页 Light 选中态在 40:3790。新版设计移除了 Language 行与展开式隐私说明，Alerts/官网/Privacy 各为独立卡片（351 宽 r12 白底 1px `#000@10%` 描边），Appearance 分段卡选中列底部加 74×2 `#075B49` 指示线。开关需抽成可复用组件，RN 原生 `Switch` 不支持 iOS 双态配色，须自绘。
+
+**实际改动**
+
+- `src/components/Switch.tsx`（新增公共组件）：iOS 风格开关。轨道 40×24 r12；开 = `#00A361` 轨 + 白钮居右（偏移 3）；关 = `#DFE4DE` 轨（1px `#727872` 描边）+ 灰钮居左。圆钮横移用 `Animated.spring`（useNativeDriver，只给 tension/friction 一组，避免与 bounciness 同时传触发 invariant）。`accessibilityRole="switch"` + `checked` 状态。
+- `src/theme.ts`：新增 `switchOn #00A361` / `switchOff #DFE4DE` / `switchOffKnob #727872`（取自 40:3512/40:3790 DSL fills）。
+- `app/(tabs)/settings.tsx`：按新设计重写布局——标题 20/700；Draw alerts 单行独立卡（铃铛 16×20 渐变素材）；Appearance 组标题 14/600 + 三列分段卡（选中 14/600 `#075B49` + 列内居中 74×2 绿线）；官网卡与 Privacy 卡各自独立；版本行 12/400 lh14 + 免责段落 12/400 lh16（文案含设计稿自带连排字符）。移除旧版 Language 行、展开式隐私说明、组卡内分隔线。卡片统一 r12 + 1px `strokeSoft` 描边。复验补间距：分段卡与官网卡间按 DSL 补 14（`officialCard`），实测各区块间距 14/12/14/12/14 与 40:3398 一致。
+
+**验证结果**
+
+- `pnpm typecheck` / `pnpm lint` 通过；三个改动文件 `prettier --check` 通过（format:check 报的 `index.tsx`/`draw-list.tsx` 为既有问题，未触碰）。
+- Expo Web 8091 本机 375×812 视口渲染 `(tabs)/settings`，ON+System 与 OFF+Light 两态截图对照 40:3398/40:3790；`tmp/figma-settings/check.py`（design.json 31 项）跑通 **pass / 100 分**。
+- 踩坑：`Animated.spring` 同时传 `bounciness` 与 `tension/friction` 会触发 invariant 崩页，只保留一组。
+
+**待跟进**
+`tmp/figma-settings/` 为本次验收临时目录（参考图 + DSL 快照 + design/render.json），可随下次验收覆盖；深色模式 token 映射（Appearance 实际切肤）仍为占位，选中仅持久化偏好。
+
+### 2026-12-28 首页/搜索/设置页 UI 高还原（广告卡等比 + Explore 卡结构票条）
+
+**目标与风险**
+用户逐项指出首页偏差：广告栏要按 351:80 等比缩放（AD 角标左上、左上+右下双圆角）、Explore 小卡不写死宽度（随屏宽一行两个）、每张卡要有白虚线与两个 #D9D9D9 小半圆、语言胶囊箭头朝下。票条几何从 DSL 节点 13:444/13:443/13:440/441、66:4305 逐字核对，避免目测近似。
+
+**实际改动**
+
+- `src/components/AdCard.tsx`：`height` 改 `ratio`（默认 351/80，搜索页 351/50、设置页 351/56），onLayout 量宽等高比算高，广告图不再拉伸；AD 角标 35×20 #EAEAEA，左上贴卡片（`borderTopLeftRadius` r12 + 对角 r8），`badgeAlign="right"` 时镜像贴右上；文字 #38B1C9 12/500。
+- `src/components/LotteryCard.tsx`：弃用整卡背景图改纯结构——白卡 + 水波水印（89.7×89.7 @ 卡相对 -27,24）+ 状态点/字（10/400 主色）+ 金色徽章（30×16 r5.3）+ 名称 14/700 / 星期 12/400 居中 / 期号·时间 12/400 左（66:4322 精确坐标）+ 底部票条（`exploreCardStrip` 186×33 @ -5,96 超卡裁切）；新增票条顶 4,4 白虚线（13:443 @ 条内 y=1）与左右两个 10×10 #D9D9D9 小圆（13:440/441，跨条顶上下各半）。`LotteryBadge` 改按 size 等比，`history.tsx` size=24 调用不破。
+  - 用户两轮反馈修订：① 虚线按设计稿改为**绿色 #37A77D**（取票条顶色），绿背景不得上探盖线；② 绿票条顶边须**紧贴虚线下沿、无白缝**（stripBg top:0，虚线 top:-1，实测定稿虚线 y=96 / 绿条 y=97）。
+- `app/(tabs)/index.tsx`：Explore 网格 `gridCol` 由写死 `width:170` 改 `width:'50%' + 内边距 5.5`，两列随屏宽自适应；广告卡调用去掉 height 传参。
+- `app/(tabs)/check.tsx`：广告卡换 `searchAdApnic` 351:50、AD 角标右上（搜索页设计 13:1737 确有广告卡）。
+- `src/components/PageHeader.tsx`：语言胶囊箭头 `chevronRight` → `chevronDown`（用户确认朝下）。
+
+**验证结果**
+
+- `pnpm typecheck` 通过；`pnpm lint` 0 error（余 1 个 TimeFilterPicker 既有 effect warning，与本次无关）。
+- 本机 8082（375×812）：首页广告卡 351:80 等比、AD 角标左上双圆角、Explore 两列卡等宽自适应，票条虚线+两个小半圆与设计图一致；Search 页广告卡 351:50、AD 角标右上；语言胶囊箭头朝下。
+
+**勘误（见下条）**
+设置页（40:3398）设计里**没有广告卡**（40:3526 实为官网行卡片），本条"设置页广告卡 351:56"为误记，下一条已移除该 AdCard。
+
+### 2026-12-28 Search/Settings 整页 UI 高还原（13:1192 / 40:3398）
+
+**目标与风险**
+Search 页（13:1192）与 Settings 页（40:3398）按 DSL 逐项还原；两处此前按旧布局实现（行序错位、Select Draw 灰卡、Settings 误加广告卡、官网行未横排）。票卡/开关/分段控件色值均取 DSL 原值。
+
+**实际改动**
+
+- `app/(tabs)/check.tsx`：行序改为 票号输入 → 日期行（右端日历图标 + **Reset 14/700 主色**）→ **Check 按钮行（#008365 绿钮 273×44 + 刷新钮 44×44 #E8F3EB）**→ OR 分割线 → Select Draw；Select Draw 卡改 `DrawCard` 结构：151×62 r11，选中态绿渐变 #087D51→#075B49（expo-linear-gradient），未选 #C7D1D1 灰底，右侧撕票竖虚线（白 30% 4,4）+ 上下两个 9.6×9.6 #D9D9D9 小圆，code 圆片 26×26（选中金底 / 未选白底）。
+- `app/(tabs)/settings.tsx`：移除误加的 AdCard（设计无广告位）；Draw alerts 行换**铃铛图标**（32×32 r8 #E8F3EB）；Appearance 分段卡=白卡 h44 三列均分，选中=14/600 主色 + 底部 74 宽 2px 绿线（45:1960，无圆角背景块，与设计原稿一致）；官网行改独立白卡（351×56，globe-web 图标）并修 `flexDirection:'row'` 横排；行标签 12/600 黑 + 副文案 12/400 #5E6662；开关 40×24（#00A361 轨道）；Privacy 说明文案按 40:3568 原文。
+
+**验证结果**
+
+- `pnpm typecheck` / `lint` / `format:check` 全绿。
+- 本机 8082（375×812）：Search 行序、Reset、绿票卡撕票细节与参考图一致；Settings 铃铛/分段绿线/官网横排行与参考图一致；Lotteries（/history）、draw-detail、lottery-history 复核渲染正常。
+
+**待跟进**
+A4 状态枚举映射、正式接口联调、OCR 相机、FCM/APNs 推送、深色模式 token 仍待后续；Settings 推送开关目前仅本地持久化用户意愿。
+
+### 2026-12-28 首页卡片详情（21:2762 Partial 态）UI 还原
+
+**目标与风险**
+按 Figma `RjfahQTpUYjVirfXygD0NL` 节点 21:2762「首页卡片详情」还原 `/draw-detail` 的 Partial（Prize pending）态：白卡+金描边 #F9B91B、金色带（#FBC64E→#FBB40A r12 裁切）内三件奖杯装饰与 24/700 号码、verify 按钮改描边样式、隐藏 Find your number。风险：该页同时承载已公布态（23:184），须保持已公布态金色带与实心按钮不受影响。
+
+**实际改动**
+
+- `src/assets/images.ts`：新增 3 个素材出口 detail-banner-cup / -trophy / -trophy-small（69:5147/49/50 Figma REST 导出 @3x，节点自带透明度 0.17/0.6/0.2 已烘焙进 PNG）；`assets/images/` 落盘对应 PNG。
+- `src/theme.ts`：新增 `goldBorder` #F9B91B、`verify` #008365（均取 21:2762 DSL，非截图取色）。
+- `src/components/PrizeTierCard.tsx`：`isFirst && !amount` 判定待发布态——头行仅 "Partial · Prize pending"（14/600 lh14），卡片描边切金色，金色带内改用三件奖杯装饰（裁切在 r12 容器内，小奖杯顶部裁切与 DSL clipsContent 一致）；已公布态金色带结构与实心奖杯不变。
+- `app/draw-detail.tsx`：Partial 态（status===PARTIAL）隐藏 NumberFinder；verify 按钮 Partial 态用描边样式（透明底 + #008365 描边/文字 r10 h46，设计 21:2810），已公布态保留实心；meta→卡 14、卡→按钮 23、按钮→about 22、about 标题 12/600，页边距 12；about 正文保留设计原文（含 "awinning" typo，21:2966）。
+- `src/api/mock.ts`：`MOCK_DETAIL` 补 `res_kr_638`（Karunya · KR-638 · PARTIAL，一等奖仅号码 KA 814615，无金额/地区，对齐 21:2762 数据）。
+
+**验证结果**
+
+- 静态：`pnpm typecheck` / `lint` 通过（另一会话并发改动 LotteryCard.tsx 存在 1 个待其自修的 cardBg 类型错误，非本次范围）；Prettier 已格式化。
+- 浏览器（本会话 8095，375×812 逻辑视口）：逐属性 DOM 测量与 21:2762 DSL 核对（金色带 327×60 r12 渐变端点、卡 351×112 金描边、按钮 351×46 r10 透明底、号码 24/700 ls3.6、装饰图坐标 69:5147/49/50），`.ui-verify/21-2762/design.json` + `render.json` 经 `check.py` 判定 pass（100/100，无未核对差异项；几何容差内 L2 金色带 325 vs 327）。
+- 与参考图（REST 导出 750×1624）逐区对照：卡片、金色带奖杯、verify 按钮、About 区一致；卡顶无多余光晕（21:2801 DSL 为纯白底，另一会话按 23:184 加的顶光晕层已在待发布态关闭）。
+
+**待跟进**
+
+- 设计 21:2762 的 "About Results" 正文原文含 "awinning" typo，按设计保留；若产品要求修正需另行确认。
+- 金色带宽实测 325（band 容器随卡片 p12 + 1px 描边收缩 2px），视觉无差，未单独补偿。
+
+### 2026-12-28 时间筛选弹框（45:1037 单月日历 sheet）替换 check 页日期选择
+
+**目标与风险**
+按设计稿节点 45:1037「时间筛选-模态」实现底部单月日历弹框，替换 check 页旧的 `DateRangePicker`（区间选择 UI，非设计稿样式）。风险：旧组件被删除，需确认无其他使用方（全仓 grep 仅 check.tsx 一处）。
+
+**实际改动**
+
+- 新增 `src/components/TimeFilterPicker.tsx`：底部 sheet 单月日历（遮罩 + sheet 底 #F2F2F2、抓手 54×4、月份标题 Inter 700/16 + 下拉三角、左右 chevron #008365、星期表头/日期 Inter 14、选中日 30×30 圆 #075B49 白字、分割线 #000@0.10、footer 垃圾桶+Clear / Today）。色值与几何全部取自 45:1037 子节点 DSL（证据存 `.figma-acceptance/time-picker/`）。
+- `src/theme.ts` 新增 token：`Colors.sheet`（#F2F2F2）、`Colors.handle`（#C5C4C5）、`Colors.accent`（#008365）。
+- `app/(tabs)/check.tsx`：日期改可清空（`string | null`），接入 `TimeFilterPicker`；清空后 Draw Date 行与 Select Draw 卡显示 "Select a date"，Check 按钮禁用。
+- 删除 `src/components/DateRangePicker.tsx`。
+
+**验证结果**
+
+- pnpm typecheck / lint / format:check 全绿。
+- Web 预览 check 页打开时间筛选弹框，与 45:1037 参考图逐项比对（月份行/表头/网格/选中圆/footer 位置与色值），截图存 `.figma-acceptance/time-picker/`。
+
+**待跟进**
+
+- 弹框月份下拉三角（45:1212）的展开态（年份选择）已在「时间筛选弹框补年月手风琴视图（45:1708）」条目实现。
+- 原生端（iOS/Android）弹框行为未验证，仅 Web 验证。
+
+### 2026-12-28 时间筛选弹框补年月手风琴视图（45:1708）
+
+**目标与风险**
+用户指出：点标题「December 2026 ▼」下面面板要切换成年月选择。设计依据 45:1708（与 45:1037 同 375×395 弹框的第二态）：标题右侧 X 关闭、年列表 2026–2029（展开年显示 4×3 月份网格）。风险：年列表范围设计稿只给了 4 行，按「当前年 ~ +3」实现；Clear 后宿主与弹框选中态须同步（改用 `key` 重挂载替代 effect setState，消掉既有 lint warning）。
+
+**实际改动**
+
+- `src/components/TimeFilterPicker.tsx`：弹框壳改套 `Popup`（遮罩 fade + 内容底部 slide-up 动画，原自绘 absolute 遮罩/sheet 壳移除；`contentBg` 取 Colors.sheet #F2F2F2、`maxHeight 520`、contentScroll 取消 Popup 默认 20px 水平 padding 按设计坐标布局）；选中态改直接读宿主 `value`（删内部 selDate state 与 key 重挂载 hack，Clear 后自动取消选中）；删 `useSafeAreaInsets`（Popup 自带底部安全区 padding）。新增 `view: 'day' | 'year'` 切换——日视图点标题进年月视图；年月视图标题右侧 X（#5E6662 w2，45:1949）关闭弹框，再点标题回日视图。年行 Inter 600/16 #075B49 + 上/下折线（#075B49 w2，45:1897）；展开年 4×3 月份网格 87×30（行距 36，Jan..Dec Inter 500/14 #000，选中月 r8 #075B49 白字 700，45:1923）；标题下与年块间 1px 分割线 #000@0.10（45:1895/1929/1934）；年月视图按 45:1708 无 Clear/Today footer。选月份回日视图。
+- `app/(tabs)/check.tsx`：Draw Date 行（13:1605）重构为外层 View + 两个平级 Pressable（左侧日期+日历钮、右侧 Reset），消除 RN Web 下 `<button>` 嵌套（原 Reset 嵌在整行 Pressable 内，web 报 "button cannot contain a nested button"）；移除 `TimeFilterPicker` 的 `key`（不再需要重挂载同步）。
+
+**验证结果**
+
+- `pnpm typecheck` / `eslint`（本组件 + check.tsx）0 error 0 warning。
+- Web 8093 无头 CDP：开合动画实测内容容器 translateY 365→208→149→68→22→4→0（200ms，Popup 曲线）；日视图点标题 → 年月手风琴（2026 展开 4×3 月网格 Dec 绿选中、2027/2028/2029 收起、块间分割线、无 footer）与 45:1708 一致；点 Mar → 回日视图「March 2026」；X/遮罩/抓手关闭弹框；Clear 后重开无选中圈、宿主显 "Select a date"。DOM 实测年月视图 4 列月份网格 Dec 格右缘 360（sheet 右缘 375，取消 Popup 默认 20px 水平 padding 后无溢出）。`design.json`/`design-year.json` + `render.json`/`render-year.json` 经 `check.py` 均 pass（100 分，证据存 `.figma-acceptance/time-picker/`）。
+
+**待跟进**
+
+- 原生端未验证（年月视图与日视图均仅 Web 验证）。
 
 ### 2026-12-28 首版页面开发（类型/公共组件/四 tab 与详情页，全量实时数据）
 
