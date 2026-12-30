@@ -7,28 +7,37 @@ import { Images } from '@/src/assets/images';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { PageNavBar } from '@/src/components/PageNavBar';
-import { useLotteries } from '@/src/hooks/useLotteries';
+import {
+  UploadedHistoryChevron,
+  UploadedHistoryCopy,
+  UploadedHistoryTrophy,
+} from '@/src/components/UploadedHistoryIcons';
+import { useLottery, useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatDateDDMMYYYY, formatDrawTime, formatINR, formatINRCompact } from '@/src/utils/format';
+import { useRouteBack } from '@/src/hooks/useRouteBack';
+import { useI18n } from '@/src/i18n';
 
 import type { ResultSummary } from '@/src/api/ts/result';
 
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-function copyText(value: string, label = 'Copied'): void {
+function copyText(value: string, label = 'Copied', unavailableLabel = 'Copy not available'): void {
   Clipboard.setStringAsync(value)
     .then(() => Toast.show(label))
-    .catch(() => Toast.show('Copy not available'));
+    .catch(() => Toast.show(unavailableLabel));
 }
 
 /** 单彩种历史开奖列表（设计 40:3992）：导航 + 金色概览卡 + 搜索 + 结果卡列表。 */
 export default function LotteryHistoryScreen() {
+  const { t, language } = useI18n();
   const canGoBack = useCanGoBack();
-  const { code } = useLocalSearchParams<{ code?: string }>();
+  const { code, from } = useLocalSearchParams<{ code?: string; from?: string }>();
+  const hasSource = typeof from === 'string' && from.length > 0;
+  const replaceWithFallback = useRouteBack({ hasSource, fallback: '/history' });
   const { data: lotteries } = useLotteries();
-  const meta = lotteries?.find((m) => m.code === code) ?? lotteries?.find((m) => m.shortCode === code);
+  const lottery = useLottery(code ?? null);
+  const meta = lottery.data ?? lotteries?.find((m) => m.code === code) ?? lotteries?.find((m) => m.shortCode === code);
 
   const results = useResults({ lotteryCode: code, pageSize: 20 });
   const [query, setQuery] = useState('');
@@ -38,18 +47,23 @@ export default function LotteryHistoryScreen() {
     const q = query.trim().toLowerCase();
     if (!q) return all;
     return all.filter((it) =>
-      [it.drawNo, it.lotteryName, formatDateDDMMYYYY(it.drawDate), it.firstPrizeNumber ?? ''].some((v) =>
+      [it.drawNo, it.lotteryName, formatDateDDMMYYYY(it.drawDate, language), it.firstPrizeNumber ?? ''].some((v) =>
         String(v).toLowerCase().includes(q),
       ),
     );
-  }, [all, query]);
+  }, [all, language, query]);
 
   const latest = all[0];
   const drawsCount = results.data?.meta?.total ?? all.length;
-  const weekday = meta?.drawWeekday ? WEEKDAYS[meta.drawWeekday - 1] : '';
+  const weekday = meta?.drawWeekday
+    ? new Date(Date.UTC(2024, 0, meta.drawWeekday)).toLocaleDateString(language, {
+        weekday: 'long',
+        timeZone: 'UTC',
+      })
+    : '';
 
   const openDetail = (item: ResultSummary) => {
-    router.navigate({ pathname: '/draw-detail', params: { id: item.id } });
+    router.navigate({ pathname: '/draw-detail', params: { id: item.id, from: 'lottery-history' } });
   };
 
   return (
@@ -57,9 +71,9 @@ export default function LotteryHistoryScreen() {
       {/* 导航（40:4095）：状态栏避让 + 返回 24 + 左对齐标题/副标题 + 右侧星标 */}
       <PageNavBar
         align="left"
-        title={`${meta?.name ?? code ?? 'Draws'} · ${latest?.drawNo ?? code}`}
-        subtitle={[weekday, `${drawsCount} Draws`].filter(Boolean).join(' · ')}
-        onBack={() => (canGoBack ? router.back() : router.navigate('/history'))}
+        title={`${meta?.name ?? code ?? t('draw.draws')} · ${latest?.drawNo ?? code}`}
+        subtitle={[weekday, t('draw.draws', { count: drawsCount })].filter(Boolean).join(' · ')}
+        onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())}
         right={
           <View style={styles.navStarBox}>
             <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />
@@ -71,32 +85,29 @@ export default function LotteryHistoryScreen() {
         <ListSkeleton rows={4} />
       ) : results.isError ? (
         <ErrorState
-          title="History unavailable"
-          subtitle="The source did not respond."
-          onRetry={() => results.refetch()}
+          title={t('error.historyUnavailable')}
+          subtitle={t('error.sourceDidNotRespond')}
+          onRetry={() => void results.refresh()}
         />
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl
-              refreshing={results.isRefetching}
-              onRefresh={() => results.refetch().then(() => undefined)}
-            />
-          }
+          refreshControl={<RefreshControl refreshing={results.isRefetching} onRefresh={() => results.refresh()} />}
         >
           {/* 金色概览卡（40:4080）：整图底 351×80 + 左侧 1st Prize / 右侧 时间+票面 */}
           <View style={styles.goldCard}>
-            <Image source={Images.historyGoldBg} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <View style={styles.goldCardBackground} pointerEvents="none">
+              <Image source={Images.historyGoldBg} style={styles.goldCardImage} resizeMode="stretch" />
+            </View>
             <View style={styles.goldContent}>
               <View>
-                <Text style={styles.goldKicker}>1st Prize</Text>
+                <Text style={styles.goldKicker}>{t('draw.firstPrize')}</Text>
                 <Text style={styles.goldValue}>{meta?.firstPrize ? formatINRCompact(meta.firstPrize) : '—'}</Text>
               </View>
               <View>
                 <Text style={styles.goldTime}>{meta?.drawTime ? `${formatDrawTime(meta.drawTime)} IST` : ''}</Text>
                 <Text style={styles.goldTicket}>
-                  {meta?.ticketPrice ? `Ticket ${formatINR(meta.ticketPrice)}` : ''}
+                  {meta?.ticketPrice ? t('draw.ticket', { amount: formatINR(meta.ticketPrice) }) : ''}
                 </Text>
               </View>
             </View>
@@ -108,13 +119,18 @@ export default function LotteryHistoryScreen() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Filter by date, draw or ticket"
+              placeholder={t('draw.filterPlaceholder')}
               placeholderTextColor={Colors.muted}
               style={styles.searchText}
-              accessibilityLabel="Filter draws"
+              accessibilityLabel={t('draw.filterPlaceholder')}
             />
             {query.length > 0 ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={4} onPress={() => setQuery('')}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('common.clear')}
+                hitSlop={4}
+                onPress={() => setQuery('')}
+              >
                 <Image source={Images.icClose} style={styles.searchIcon} resizeMode="contain" />
               </Pressable>
             ) : null}
@@ -122,9 +138,9 @@ export default function LotteryHistoryScreen() {
 
           {items.length === 0 ? (
             query ? (
-              <EmptyState title="No matching draws" subtitle="No draws match the current filter." />
+              <EmptyState title={t('empty.noMatchingDraws')} subtitle={t('empty.noMatchingDrawsSubtitle')} />
             ) : (
-              <EmptyState title="No draws yet" subtitle="This lottery has no published results." />
+              <EmptyState title={t('empty.noDraws')} subtitle={t('empty.noDrawsSubtitle')} />
             )
           ) : (
             <View>
@@ -133,7 +149,9 @@ export default function LotteryHistoryScreen() {
                   key={item.id}
                   item={item}
                   onOpen={() => openDetail(item)}
-                  onCopy={() => copyText(item.firstPrizeNumber ?? item.drawNo, 'Draw copied')}
+                  onCopy={() =>
+                    copyText(item.firstPrizeNumber ?? item.drawNo, t('common.copied'), t('common.copyUnavailable'))
+                  }
                 />
               ))}
             </View>
@@ -146,12 +164,13 @@ export default function LotteryHistoryScreen() {
 
 /** 结果卡（40:3993）：白卡 r12 p10；日期行 + 金色期号徽章 + 名称 + 绿色块(1st pill/Copy/号码/地区) + 分割线 + View Full Results 行。 */
 function HistoryCard({ item, onOpen, onCopy }: { item: ResultSummary; onOpen: () => void; onCopy: () => void }) {
+  const { t, language } = useI18n();
   const number = item.firstPrizeNumber;
   const region = item.firstPrizeRegion;
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
-        <Text style={styles.cardDate}>{formatDateDDMMYYYY(item.drawDate)}</Text>
+        <Text style={styles.cardDate}>{formatDateDDMMYYYY(item.drawDate, language)}</Text>
         <View style={styles.codeBadge}>
           <Text style={styles.codeBadgeText}>{item.drawNo}</Text>
         </View>
@@ -161,16 +180,20 @@ function HistoryCard({ item, onOpen, onCopy }: { item: ResultSummary; onOpen: ()
       <View style={styles.prizeBlock}>
         <View style={styles.prizeRow}>
           <View style={styles.trophyPill}>
-            <Image source={Images.historyTrophyMini} style={styles.trophyPillIcon} resizeMode="contain" />
-            <Text style={styles.trophyPillText}>1st Prize</Text>
+            <View style={styles.trophyPillIcon}>
+              <UploadedHistoryTrophy />
+            </View>
+            <Text style={styles.trophyPillText}>{t('draw.firstPrize')}</Text>
           </View>
           <View style={styles.prizeRowSpacer} />
           <View style={styles.copyPill}>
-            <Image source={Images.historyCopy} style={styles.copyPillIcon} resizeMode="contain" />
-            <Text style={styles.copyPillText}>Copy</Text>
+            <View style={styles.copyPillIcon}>
+              <UploadedHistoryCopy />
+            </View>
+            <Text style={styles.copyPillText}>{t('draw.copy')}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Copy draw"
+              accessibilityLabel={t('draw.copy')}
               style={StyleSheet.absoluteFill}
               onPress={onCopy}
             />
@@ -186,8 +209,8 @@ function HistoryCard({ item, onOpen, onCopy }: { item: ResultSummary; onOpen: ()
 
       <View style={styles.divider} />
       <Pressable accessibilityRole="button" style={styles.openRow} onPress={onOpen}>
-        <Text style={styles.openRowText}>View Full Results &amp; Breakdown</Text>
-        <Image source={Images.chevronRightGreen} style={styles.openRowChevron} resizeMode="contain" />
+        <Text style={styles.openRowText}>{t('draw.viewFullResults')}</Text>
+        <UploadedHistoryChevron />
       </Pressable>
     </View>
   );
@@ -215,14 +238,22 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: Space.x6,
-    paddingTop: Space.x8,
+    paddingTop: 14,
     paddingBottom: Space.x12,
   },
   /* 金色概览卡 */
   goldCard: {
+    position: 'relative',
     height: 80,
     borderRadius: Radius.lg,
     overflow: 'hidden',
+  },
+  goldCardBackground: {
+    ...StyleSheet.absoluteFill,
+  },
+  goldCardImage: {
+    width: '100%',
+    height: '100%',
   },
   goldContent: {
     position: 'absolute',
@@ -277,6 +308,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FontSize.sm,
     color: Colors.text,
+    outlineWidth: 0,
+    outlineColor: 'transparent',
   },
   /* 结果卡（40:3993: 白底 r12 + 1px #000@10% 描边） */
   card: {

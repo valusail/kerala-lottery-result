@@ -1,15 +1,18 @@
-import { View, ScrollView, Text, Pressable, Image, RefreshControl, StyleSheet } from 'react-native';
+import { View, ScrollView, Text, Pressable, RefreshControl, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 
 import { Images } from '@/src/assets/images';
 import { PageHeader } from '@/src/components/PageHeader';
+import { UploadedRightArrow } from '@/src/components/UploadedArrows';
 import { LotteryCard } from '@/src/components/LotteryCard';
 import { AdCard } from '@/src/components/AdCard';
-import { AdCardSkeleton, LotteryCardSkeleton } from '@/src/components/Skeleton';
+import { ListSkeleton } from '@/src/components/Skeleton';
 import { ErrorState, EmptyState } from '@/src/components/EmptyState';
 import { TodayDrawCard } from '@/src/components/TodayDrawCard';
 import { useLotteries } from '@/src/hooks/useLotteries';
-import { useResults } from '@/src/hooks/useResults';
+import { useHome } from '@/src/hooks/useHome';
+import { toResultSummary } from '@/src/api/results';
+import { useI18n } from '@/src/i18n';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
 import { chunkPairs } from '@/src/utils/format';
 
@@ -18,75 +21,60 @@ import type { ResultSummary } from '@/src/api/ts/result';
 const M = 12; // 内容左右边距（设计 375 宽，内容 351 → 各 12）
 
 export default function HomeScreen() {
-  const today = useResults({ pageSize: 50 });
+  const home = useHome();
   const { data: lotteries } = useLotteries();
-  const latest: ResultSummary | undefined = today.data?.items[0];
-  const exploreItems = today.data?.items ?? [];
+  const { t } = useI18n();
+  const todayItems = home.data?.today ?? [];
+  const recentItems = home.data?.recent ?? [];
+  const latest: ResultSummary | undefined = todayItems[0]
+    ? toResultSummary(todayItems[0])
+    : recentItems[0]
+      ? toResultSummary(recentItems[0])
+      : undefined;
+  const exploreItems = recentItems.map(toResultSummary);
   const metaByCode = new Map((lotteries ?? []).map((m) => [m.code, m]));
 
-  /** 跳转详情时带上 status/name/drawNo，让详情页加载期骨架紧贴真实状态（不猜、不跳动）。 */
-  const openDetail = (item: ResultSummary) =>
-    router.navigate({
-      pathname: '/draw-detail',
-      params: { id: item.id, status: item.status, name: item.lotteryName, drawNo: item.drawNo },
-    });
+  // Push a new detail entry so the back action returns to the exact Home state
+  // that opened it, including the Explore scroll position.
+  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id, from: 'home' } });
 
   return (
     <View style={styles.screen}>
       <PageHeader withBand />
       <ScrollView
         contentContainerStyle={styles.content}
-        scrollEnabled={!today.isLoading}
-        showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={today.isRefetching}
-            onRefresh={() => today.refetch().then(() => undefined)}
-            tintColor={Colors.primary}
-          />
+          <RefreshControl refreshing={home.isRefetching} onRefresh={() => home.refresh()} tintColor={Colors.primary} />
         }
       >
-        <Text style={styles.pageTitle}>Kerala Lottery Results</Text>
-        <TodayDrawCard
-          latest={latest}
-          onPress={latest ? () => openDetail(latest) : undefined}
-          loading={today.isLoading}
-        />
+        <Text style={styles.pageTitle}>{t('home.title')}</Text>
+        <TodayDrawCard latest={latest} onPress={latest ? () => openDetail(latest.id) : undefined} />
         <View style={styles.adSlot}>
-          {today.isLoading ? <AdCardSkeleton /> : <AdCard image={Images.homeAdEtMoney} onPress={() => undefined} />}
+          <AdCard image={Images.homeAdEtMoney} onPress={() => undefined} />
         </View>
 
         <View style={styles.exploreHead}>
-          <Text style={styles.sectionTitle}>Explore</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.navigate('/draw-list')} style={styles.seeAll}>
-            <Text style={styles.seeAllText}>See all</Text>
-            <Image source={Images.chevronRightMuted} style={styles.seeAllChevron} resizeMode="contain" />
+          <Text style={styles.sectionTitle}>{t('home.explore')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.navigate({ pathname: '/draw-list', params: { from: 'home' } })}
+            style={styles.seeAll}
+          >
+            <Text style={styles.seeAllText}>{t('home.seeAll')}</Text>
+            <UploadedRightArrow style={styles.seeAllChevron} />
           </Pressable>
         </View>
 
-        {/* 局部骨架：仅在首次无数据加载中替换接口数据区（Today 文字位 + Explore 卡内容位）；
-            有缓存数据/出错时不出现整页骨架，静态卡面图/广告图/标题始终渲染，数据到位无抖动 */}
-        {today.isLoading ? (
-          <View style={styles.grid}>
-            {[0, 1, 2].map((row) => (
-              <View key={row} style={styles.gridRow}>
-                <View style={styles.gridCol}>
-                  <LotteryCardSkeleton />
-                </View>
-                <View style={styles.gridCol}>
-                  <LotteryCardSkeleton />
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : today.isError ? (
+        {home.isLoading ? (
+          <ListSkeleton rows={3} />
+        ) : home.isError ? (
           <ErrorState
-            title="Results unavailable"
-            subtitle="The source did not respond. Keep your cached data and retry."
-            onRetry={() => today.refetch()}
+            title={t('error.resultsUnavailable')}
+            subtitle={t('error.sourceDidNotRespond')}
+            onRetry={() => void home.refresh()}
           />
         ) : exploreItems.length === 0 ? (
-          <EmptyState title="No draws published yet" subtitle="Check back after the next draw window." />
+          <EmptyState title={t('home.noDrawsPublished')} subtitle={t('home.checkBack')} />
         ) : (
           <View style={styles.grid}>
             {chunkPairs(exploreItems).map(([first, second]) => (
@@ -95,7 +83,7 @@ export default function HomeScreen() {
                   <LotteryCard
                     item={first}
                     meta={metaByCode.get(first.lotteryCode)}
-                    onPress={() => openDetail(first)}
+                    onPress={() => openDetail(first.id)}
                   />
                 </View>
                 {second ? (
@@ -103,7 +91,7 @@ export default function HomeScreen() {
                     <LotteryCard
                       item={second}
                       meta={metaByCode.get(second.lotteryCode)}
-                      onPress={() => openDetail(second)}
+                      onPress={() => openDetail(second.id)}
                     />
                   </View>
                 ) : (
@@ -157,8 +145,7 @@ const styles = StyleSheet.create({
     height: 14,
     marginLeft: 4,
   },
-  /* 双列网格（设计 66:4305）：屏宽自适应——左右外边距 10、列距 8、行距 10，列 flex:1 等分；
-     卡高 = 宽×125/170 由 aspectRatio 自适应，图 1:1 等比铺满 */
+  /* 双列网格（用户标注：左右外边距 10、卡间距 8、行距 40，卡宽随屏宽自适应） */
   grid: {
     marginHorizontal: 10,
     rowGap: 10,
@@ -168,6 +155,7 @@ const styles = StyleSheet.create({
     columnGap: 8,
   },
   gridCol: {
+    /* 原生 Yoga 不解析 CSS calc() 也不信任 flexWrap+flex:1 换行；按行 flex 1 等分即 (可用宽-8)/2。 */
     flex: 1,
   },
 });

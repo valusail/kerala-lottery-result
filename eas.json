@@ -10,8 +10,8 @@
         "APP_ENV": "test",
         "EXPO_PUBLIC_APP_ENV": "test",
         "EXPO_PUBLIC_ENABLE_VCONSOLE": "0",
-        "EXPO_PUBLIC_API_BASE_URL": "https://test-rt-gw.dream22.dev",
-        "EXPO_PUBLIC_USE_MOCK": "1"
+        "EXPO_PUBLIC_API_BASE_URL": "https://test-lt-gw.dream22.dev",
+        "EXPO_PUBLIC_USE_MOCK": "0"
       },
       "android": { "env": { "EXPO_PUBLIC_PLATFORM": "android" } },
       "ios": { "env": { "EXPO_PUBLIC_PLATFORM": "ios" } }

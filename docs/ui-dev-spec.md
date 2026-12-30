@@ -161,7 +161,7 @@
 - 分组卡片（白底 r10，分组标题 Inter 14–16 Bold）：
   1. **通用组**：
      - Draw alerts（铃铛图标 + 开关，副文案 "Off"）`[待确认 B3]`
-     - Language（地球图标 + "Chinese · English · Malayalam" + 右 chevron）`[待确认 B4]`
+     - Language（地球图标 + "English · हिन्दी · தமிழ் · മലയാളം" + 右 chevron）
   2. **Appearance**：Segmented control `System / Light / Dark`（选中下划线 + 主绿文字）
   3. **外部链接**：Official Kerala Lottery website（副 "Verify any result before claiming a prize"）
   4. **About**：Privacy policy（可折叠，展开文案：本地存储说明 + 免责）

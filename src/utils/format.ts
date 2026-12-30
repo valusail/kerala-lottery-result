@@ -44,7 +44,7 @@ export function todayWeekdayInBusinessTz(): number {
 }
 
 /** 日期转 `DD/MM/YYYY`（按 Asia/Kolkata）。 */
-export function formatDateDDMMYYYY(iso: string | Date): string {
+export function formatDateDDMMYYYY(iso: string | Date, locale = 'en-IN'): string {
   const { y, m, d } = zonedParts(iso);
   return `${pad(d)}/${pad(m)}/${y}`;
 }
@@ -61,11 +61,11 @@ export function formatDateISO(iso: string | Date): string {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 
-/** 星期（中文环境返回英文全称，设计稿展示为 Monday/Tuesday…）。 */
-export function formatWeekday(iso: string | Date): string {
+/** 星期按当前界面的语言格式化。 */
+export function formatWeekday(iso: string | Date, locale = 'en-IN'): string {
   const { y, m, d } = zonedParts(iso);
   const date = new Date(Date.UTC(y, m - 1, d));
-  return date.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  return date.toLocaleDateString(locale, { weekday: 'long', timeZone: 'UTC' });
 }
 
 /** 开奖时间 `HH:mm` → `3:00 PM`；完整 ISO 按 Asia/Kolkata 转 12 小时制。 */

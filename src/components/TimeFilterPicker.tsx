@@ -32,6 +32,7 @@ import { TinyColor } from '@ctrl/tinycolor';
 
 import { Popup } from '@/src/components/Popup';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
 import { todayInBusinessTz } from '@/src/utils/format';
 
 interface TimeFilterPickerProps {
@@ -51,7 +52,6 @@ interface TimeFilterPickerProps {
   onClose: () => void;
 }
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = [
   'January',
   'February',
@@ -166,6 +166,7 @@ export function TimeFilterPicker({
   onClear,
   onClose,
 }: TimeFilterPickerProps) {
+  const { language, t } = useI18n();
   // 年窗口 = 最近 3 年（按 Asia/Kolkata 当前年, 如 2026 → 2024–2026）; 视图始终约束在窗口内,
   // value 落在窗口外（如 2023）时初始视图回落当前年月
   const todayParts = useMemo(() => parseISO(todayInBusinessTz()), []);
@@ -290,7 +291,29 @@ export function TimeFilterPicker({
   // 当月网格（切月时整月重建, 由 flipX/flipOpacity 做平移淡入入场）
   const cells = useMemo(() => buildCells(year, month), [buildCells, year, month]);
 
-  const monthLabel = `${MONTHS[month]} ${year}`;
+  // i18n（release 口径）: 月名/星期按当前语言用 Intl 本地化, 缺省回落英文常量
+  const monthNames = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, index) =>
+        new Intl.DateTimeFormat(language, { month: 'long' }).format(new Date(Date.UTC(2024, index, 1))),
+      ),
+    [language],
+  );
+  const monthNamesShort = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, index) =>
+        new Intl.DateTimeFormat(language, { month: 'short' }).format(new Date(Date.UTC(2024, index, 1))),
+      ),
+    [language],
+  );
+  const weekdays = useMemo(() => {
+    const monday = new Date(Date.UTC(2024, 0, 1));
+    return Array.from({ length: 7 }, (_, index) =>
+      new Intl.DateTimeFormat(language, { weekday: 'short' }).format(new Date(monday.getTime() + index * 86400000)),
+    );
+  }, [language]);
+
+  const monthLabel = `${monthNames[month] ?? MONTHS[month]} ${year}`;
 
   /** 点标题 "December 2026 ▼"：日视图 → 年月手风琴（45:1708）；再点回日视图。
    *  不重置 month/year（保留上次停的月份，如 2027年10月）；进年月面板时展开「当前查看年」块,
@@ -340,7 +363,12 @@ export function TimeFilterPicker({
                 <Polygon points="6.5,0 0,9 13,9" fill={Colors.text} />
               </Svg>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" style={styles.closeBtn} onPress={onClose}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('common.close')}
+              style={styles.closeBtn}
+              onPress={onClose}
+            >
               <CloseIcon />
             </Pressable>
           </View>
@@ -386,7 +414,9 @@ export function TimeFilterPicker({
                                   style={[styles.monthCell, on && styles.monthCellOn]}
                                   onPress={() => pickMonth(y, i)}
                                 >
-                                  <Text style={[styles.monthText, on && styles.monthTextOn]}>{MONTHS_SHORT[i]}</Text>
+                                  <Text style={[styles.monthText, on && styles.monthTextOn]}>
+                                    {monthNamesShort[i] ?? MONTHS_SHORT[i]}
+                                  </Text>
                                 </Pressable>
                               );
                             })}
@@ -415,7 +445,7 @@ export function TimeFilterPicker({
             <View style={styles.chevrons}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Previous month"
+                accessibilityLabel={t('date.previousMonth')}
                 accessibilityState={{ disabled: !canGoPrev }}
                 style={styles.chevronBtn}
                 disabled={!canGoPrev}
@@ -425,7 +455,7 @@ export function TimeFilterPicker({
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Next month"
+                accessibilityLabel={t('date.nextMonth')}
                 accessibilityState={{ disabled: !canGoNext }}
                 style={styles.chevronBtn}
                 disabled={!canGoNext}
@@ -440,7 +470,7 @@ export function TimeFilterPicker({
               （flipX/flipOpacity 原生驱动, 非按钮路径直接就位不播动画） */}
           <Animated.View style={{ opacity: flipOpacity, transform: [{ translateX: flipX }] }}>
             <View style={styles.weekRow}>
-              {WEEKDAYS.map((w) => (
+              {weekdays.map((w) => (
                 <Text key={w} style={styles.weekday}>
                   {w}
                 </Text>
@@ -495,7 +525,7 @@ export function TimeFilterPicker({
             }}
           >
             <TrashIcon />
-            <Text style={styles.clearText}>Clear</Text>
+            <Text style={styles.clearText}>{t('common.clear')}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -507,7 +537,7 @@ export function TimeFilterPicker({
               selectDate(todayIso);
             }}
           >
-            <Text style={styles.todayText}>Today</Text>
+            <Text style={styles.todayText}>{t('common.today')}</Text>
           </Pressable>
         </View>
       ) : null}

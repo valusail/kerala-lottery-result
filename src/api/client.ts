@@ -6,12 +6,19 @@ import { mockDispatch } from '@/src/api/mock';
 
 import type { ApiResult } from '@/src/types';
 
-/**
- * 本地 mock 开关（EXPO_PUBLIC_USE_MOCK=1，见 .env.development）。
- * 开启时 request() 优先走 mockDispatch，未命中回落真实网关；
- * 正式联调时删除该开关、mock.ts 与下方注入即可，API 函数无需改动。
- */
+/** 本地 mock 仅在环境变量明确开启时使用。 */
 export const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === '1';
+
+let requestLanguage = 'en';
+
+/** 由 i18n Provider 在语言切换时更新，避免请求层依赖 React。 */
+export function setRequestLanguage(language: string): void {
+  requestLanguage = language.trim() || 'en';
+}
+
+export function getRequestLanguage(): string {
+  return requestLanguage;
+}
 
 function mockLatency(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 350));
@@ -25,12 +32,17 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+export type RequestErrorKind =
+  'configuration' | 'timeout' | 'cancelled' | 'network' | 'http' | 'invalid-response' | 'business';
+
 export class RequestError extends Error {
   constructor(
-    public readonly kind:
-      'configuration' | 'timeout' | 'cancelled' | 'network' | 'http' | 'invalid-response' | 'business',
+    public readonly kind: RequestErrorKind,
     public readonly status?: number,
     public readonly userMessage?: string,
+    public readonly code?: string,
+    public readonly requestId?: string,
+    public readonly retryAfter?: string,
   ) {
     super(userMessage ?? kind);
     this.name = 'RequestError';
@@ -47,7 +59,7 @@ export function requestResultError(result: Pick<ApiResult<unknown>, 'message'>):
 
 const gateway = create({ timeout: 10_000, validateStatus: () => true });
 
-/** 启动时不需要网关。发起请求时才校验地址，本地 Web 开发通过 Metro 同源转发。 */
+/** 启动时不需要网关，发起请求时才校验地址。 */
 export function gatewayBaseUrl(): string {
   let url: URL;
   try {
@@ -67,34 +79,32 @@ export function gatewayBaseUrl(): string {
   return url.href;
 }
 
-function normalizeResult(value: unknown): ApiResult<unknown> | null {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('code' in value) ||
-    typeof value.code !== 'string' ||
-    !('data' in value)
-  ) {
-    return null;
-  }
-  const { code, data } = value;
-  const traceId = 'traceId' in value && typeof value.traceId === 'string' ? value.traceId : undefined;
-  if ('message' in value && typeof value.message === 'string' && traceId !== undefined) {
-    return { code, data, message: value.message, traceId };
-  }
-  if (
-    /^\d{4}$/.test(code) &&
-    'success' in value &&
-    value.success === (code === '0000') &&
-    'msg' in value &&
-    typeof value.msg === 'string'
-  ) {
-    return { code: value.success ? '0' : code, data, message: value.msg, traceId: traceId ?? '' };
-  }
-  return null;
+interface NormalizedEnvelope {
+  code: string;
+  success: boolean;
+  message: string;
+  data: unknown;
 }
 
-/** 业务错误保留响应码交由调用方处理，传输失败与不合法的响应抛出 RequestError。 */
+function normalizeResult(value: unknown): NormalizedEnvelope | null {
+  if (!value || typeof value !== 'object') return null;
+  if (!('code' in value) || typeof value.code !== 'string') return null;
+  if (!('success' in value) || typeof value.success !== 'boolean') return null;
+  if (!('msg' in value) || typeof value.msg !== 'string') return null;
+  if (!('data' in value)) return null;
+  return {
+    code: value.code,
+    success: value.success,
+    message: value.msg,
+    data: value.data,
+  };
+}
+
+function isFormDataValue(value: unknown): value is FormData {
+  return Boolean(value && typeof value === 'object' && typeof (value as { append?: unknown }).append === 'function');
+}
+
+/** 统一处理 Apifox envelope、业务码、传输错误和取消。 */
 export async function request<T>({
   path,
   method = 'GET',
@@ -103,15 +113,25 @@ export async function request<T>({
   signal,
 }: RequestOptions): Promise<ApiResult<T>> {
   if (!/^\/(?!\/)[^\\]*$/.test(path)) throw new RequestError('configuration');
-  // 本地 mock：命中直接返回，未命中回落真实请求。上线删除此段即可。
+
   if (USE_MOCK && !signal?.aborted) {
     const mocked = mockDispatch(method, path, params, data);
     if (mocked) {
       await mockLatency();
       if (signal?.aborted) throw new RequestError('cancelled');
-      return mocked as ApiResult<T>;
+      const raw = mocked as ApiResult<T> & { msg?: string; success?: boolean };
+      const result = {
+        ...raw,
+        code: raw.code === '0' ? '0000' : raw.code,
+        message: raw.message ?? raw.msg ?? '',
+      };
+      if (result.code !== '0000') {
+        throw new RequestError('business', undefined, result.message, result.code, result.requestId, result.retryAfter);
+      }
+      return result;
     }
   }
+
   const baseURL = gatewayBaseUrl();
   try {
     const response = await gateway.request<unknown>({
@@ -123,22 +143,55 @@ export async function request<T>({
       signal,
       headers: {
         Accept: 'application/json',
-        'Content-Type': data instanceof FormData ? 'multipart/form-data' : 'application/json; charset=utf-8',
+        'Accept-Language': requestLanguage,
+        ...(isFormDataValue(data) ? {} : { 'Content-Type': 'application/json; charset=utf-8' }),
         'X-App-Version': Constants.expoConfig?.version ?? '0.0.0',
       },
     });
-    const { status } = response;
+    const { status, headers } = response;
+    const requestId = typeof headers?.['x-request-id'] === 'string' ? headers['x-request-id'] : undefined;
+    const retryAfter = typeof headers?.['retry-after'] === 'string' ? headers['retry-after'] : undefined;
     const result = normalizeResult(response.data);
-    if (!result || (result.code === '0' && (status < 200 || status >= 300))) {
-      throw new RequestError(status >= 400 ? 'http' : 'invalid-response', status);
+    if (!result) {
+      throw new RequestError(
+        status >= 400 ? 'http' : 'invalid-response',
+        status,
+        undefined,
+        undefined,
+        requestId,
+        retryAfter,
+      );
     }
-    return result as ApiResult<T>;
+    if (result.code !== '0000' || !result.success) {
+      throw new RequestError('business', status, result.message, result.code, requestId, retryAfter);
+    }
+    if (status < 200 || status >= 300) {
+      throw new RequestError('http', status, result.message, result.code, requestId, retryAfter);
+    }
+    return {
+      code: result.code,
+      data: result.data as T,
+      message: result.message,
+      traceId: requestId,
+      requestId,
+      retryAfter,
+    };
   } catch (error) {
     if (isRequestError(error)) throw error;
     if (isCancel(error)) throw new RequestError('cancelled');
     if (isAxiosError(error)) {
       if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') throw new RequestError('timeout');
-      if (error.response) throw new RequestError('http', error.response.status);
+      if (error.response) {
+        const requestId =
+          typeof error.response.headers?.['x-request-id'] === 'string'
+            ? error.response.headers['x-request-id']
+            : undefined;
+        const retryAfter =
+          typeof error.response.headers?.['retry-after'] === 'string'
+            ? error.response.headers['retry-after']
+            : undefined;
+        throw new RequestError('http', error.response.status, undefined, undefined, requestId, retryAfter);
+      }
     }
     throw new RequestError('network');
   }

@@ -1,8 +1,9 @@
-/** 所有接口共用的响应结构。 */
+/** 统一后的接口响应，保留 Apifox 原始业务码。 */
 export interface ApiResult<T> {
-  /** 成功码统一为字符串 '0'。 */
   code: string;
   message: string;
   data: T;
-  traceId: string;
+  traceId?: string;
+  requestId?: string;
+  retryAfter?: string;
 }

@@ -24,6 +24,8 @@ export const Images = {
   calendar: require('@/assets/images/ic-calendar.png'),
   /** Search 页 Check 按钮旁的重置图标。 */
   refresh: require('@/assets/images/ic-refresh.png'),
+  /** 与 orders 页面一致的下拉刷新指示器。 */
+  homeRefresh: require('@/assets/images/home-refresh.png'),
   /** 设置页 Language 行的地球图标。 */
   globe: require('@/assets/images/ic-globe.png'),
   /** 设置页 Privacy policy 行的锁图标。 */
@@ -80,8 +82,8 @@ export const Images = {
   prizeCardGlow1st: require('@/assets/images/prize-card-glow-1st.png'),
   prizeCardGlow2nd: require('@/assets/images/prize-card-glow-2nd.png'),
   prizeCardGlow3rd: require('@/assets/images/prize-card-glow-3rd.png'),
-  /** 历史页金色彩种卡整图底（40:4081 @2x, 设计 351×80, 含金色渐变+光效+奖杯装饰）。 */
-  historyGoldBg: require('@/assets/images/history-gold-bg.png'),
+  /** 历史页金色彩种卡整图底（用户提供的 351×80 渐变与纹理原图）。 */
+  historyGoldBg: require('@/assets/images/history-gold-banner.png'),
   /** 历史页导航右侧金色星标（40:4100, 72×69 @4x, 显示 18×18, 白色 32×32 r8 容器内）。 */
   historyNavStar: require('@/assets/images/history-nav-star.png'),
   /** 历史卡绿色块 1st Prize 金色 pill 内的奖杯小图标（40:4010, 56×56 @4x, 显示 14×14）。 */

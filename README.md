@@ -25,14 +25,14 @@ pnpm exec expo start --web --port 8082
 
 | 环境        | 默认网关                         | 配置来源                                               |
 | ----------- | -------------------------------- | ------------------------------------------------------ |
-| development | `https://test-rt-gw.dream22.dev` | `.env.development`，可在 `.env.development.local` 覆盖 |
-| test        | `https://test-rt-gw.dream22.dev` | `eas.json` 的 `build.test.env`                         |
+| development | `https://test-lt-gw.dream22.dev` | `.env.development`，可在 `.env.development.local` 覆盖 |
+| test        | `https://test-lt-gw.dream22.dev` | `eas.json` 的 `build.test.env`                         |
 | pre         | 未配置                           | `eas.json` 的 `build.pre.env`                          |
 | prod        | 未配置                           | `eas.json` 的 `build.prod.env`                         |
 
 网关变量是 `EXPO_PUBLIC_API_BASE_URL`。测试 Web 和本地测试 APK 可通过同名终端环境变量覆盖地址。生产 Web 只读取生产配置。开发和 test 暂借测试网关，接入独立服务时分别替换。`EXPO_PUBLIC_*` 的内容会出现在客户端，不得放入密钥。
 
-端点函数通过 `src/api/client.ts` 导出的 `request<T>` 发请求，DTO 放在 `src/api/ts/`。传入相对路径、方法、查询参数、请求体或取消信号，返回 `ApiResult<T>`。业务成功码是字符串 `'0'`，传输失败会抛出 `RequestError`。未配置网关时只在发起请求时报告配置错误。
+端点函数通过 `src/api/client.ts` 导出的 `request<T>` 发请求，DTO 放在 `src/api/ts/`。传入相对路径、方法、查询参数、请求体或取消信号，返回 `ApiResult<T>`。Apifox 业务成功码是字符串 `'0000'`，业务失败和传输失败会分别抛出可识别的 `RequestError`。未配置网关时只在发起请求时报告配置错误。
 
 本机 HTTP Web 开发走 Metro 的 `/_kerala_gateway` 同源代理，原生客户端和静态 Web 直接访问配置的地址。正式 Web 服务需允许对应浏览器来源。
 

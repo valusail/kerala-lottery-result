@@ -2,6 +2,7 @@ import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
 
 import { Images } from '@/src/assets/images';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
 
 interface EmptyStateProps {
   title: string;
@@ -35,6 +36,7 @@ interface ErrorStateProps {
 
 /** 错误态：网络失败 / 来源不可用。 */
 export function ErrorState({ title, subtitle, onRetry }: ErrorStateProps) {
+  const { t } = useI18n();
   return (
     <View style={styles.wrap}>
       <Text style={[styles.title, { color: Colors.danger }]}>{title}</Text>
@@ -42,7 +44,7 @@ export function ErrorState({ title, subtitle, onRetry }: ErrorStateProps) {
       {onRetry ? (
         <Pressable accessibilityRole="button" style={styles.retry} onPress={onRetry}>
           <Image source={Images.refresh} style={styles.retryIcon} resizeMode="contain" />
-          <Text style={styles.retryText}>Retry</Text>
+          <Text style={styles.retryText}>{t('common.retry')}</Text>
         </Pressable>
       ) : null}
     </View>
