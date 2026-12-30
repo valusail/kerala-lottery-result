@@ -21,7 +21,12 @@ export function getRequestLanguage(): string {
 }
 
 function mockLatency(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 350));
+  return new Promise((resolve) =>
+    setTimeout(
+      resolve,
+      process.env.EXPO_PUBLIC_MOCK_LATENCY_MS ? Number(process.env.EXPO_PUBLIC_MOCK_LATENCY_MS) : 350,
+    ),
+  );
 }
 
 export interface RequestOptions {
