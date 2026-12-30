@@ -5,7 +5,8 @@
  */
 
 /** 结果状态。A4 未定前以六态为准，UI 用映射表转展示。 */
-export type ResultStatus = 'PENDING' | 'PARTIAL' | 'COMPLETE' | 'CORRECTED' | 'PARSE_FAILED' | 'UNAVAILABLE';
+export type ResultStatus =
+  'PENDING' | 'PARTIAL' | 'PROVISIONAL' | 'COMPLETE' | 'CORRECTED' | 'PARSE_FAILED' | 'UNAVAILABLE' | 'REVIEWING';
 
 export interface Completeness {
   expected: number | null;

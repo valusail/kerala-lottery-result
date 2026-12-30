@@ -1,6 +1,6 @@
 /**
  * 本地 mock 数据：结构严格对齐 src/api/ts/result.ts 的 DTO，后续接正式接口时无需改页面。
- * 通过 EXPO_PUBLIC_USE_MOCK=1 启用（.env.development 默认开）。
+ * 通过 EXPO_PUBLIC_USE_MOCK=1 显式启用。
  * 数值参照 Figma 设计稿各屏文案（Bhagyathara / Karunya Plus 等）。
  */
 import type {
@@ -11,6 +11,7 @@ import type {
   ResultSummary,
   TicketCheckResponse,
 } from './ts/result';
+import type { DrawResponse, LotteryResponse, PrizeResponse } from './ts/api';
 
 export interface MockResultListResponse {
   items: ResultSummary[];
@@ -346,6 +347,82 @@ export function mockResultsList(params: Record<string, unknown>): MockResultList
   return { items: items.slice(0, pageSize), meta: null };
 }
 
+function mockEnvelope(data: unknown) {
+  return { code: '0000', success: true, msg: 'Request successful', data, requestId: 'mock' };
+}
+
+function toWireLottery(item: LotteryMeta): LotteryResponse {
+  return {
+    gameKey: item.code,
+    name: item.name,
+    gameType: item.category === 'bumper' ? 'BUMPER' : 'WEEKLY',
+    coverage: 1,
+    nextDraw: null,
+    shortCode: item.shortCode,
+    nameZh: item.name,
+    nameMl: item.malayalamName ?? null,
+    drawWeekday: item.drawWeekday ?? null,
+    drawTime: item.drawTime ? `${item.drawTime}:00` : null,
+    ticketPrice: item.ticketPrice ?? null,
+    firstPrizeAmount: item.firstPrize ?? null,
+    drawsToday: false,
+  };
+}
+
+function toWirePrize(
+  tier: string,
+  index: number,
+  number: string,
+  amount: string | null,
+  location?: string | null,
+): PrizeResponse {
+  const match = number.match(/^([A-Z]{1,3})\s+(\d+)$/i);
+  return {
+    prizeTier: tier,
+    tierOrder: Number(tier.replace(/\D/g, '')) || index + 1,
+    numberType: match ? 'FULL' : 'SUFFIX',
+    series: match?.[1]?.toUpperCase() ?? '',
+    numberValue: match?.[2] ?? (number.replace(/\D/g, '') || number),
+    amount: amount ?? '0.00',
+    location: location ?? null,
+  };
+}
+
+function toWireDraw(item: ResultSummary): DrawResponse {
+  const detail = MOCK_DETAIL[item.id];
+  const firstPrizes =
+    detail?.prizes.flatMap((group, groupIndex) =>
+      group.numbers
+        .slice(0, groupIndex === 0 ? 1 : 3)
+        .map((number, index) => toWirePrize(group.tier, index, number, group.amount, group.region)),
+    ) ?? [];
+  return {
+    id: item.id,
+    gameKey: item.lotteryCode,
+    name: item.lotteryName,
+    gameType: item.lotteryCode === 'XN' || item.lotteryCode === 'SB' || item.lotteryCode === 'VB' ? 'BUMPER' : 'WEEKLY',
+    drawNo: item.drawNo,
+    drawDate: item.drawDate.slice(0, 10),
+    scheduledAt: item.drawTime ? `${item.drawDate.slice(0, 10)}T${item.drawTime}:00Z` : null,
+    resultStatus: item.status as DrawResponse['resultStatus'],
+    revision: item.version,
+    comparisonStatus: 'MATCH',
+    updatedAt: item.updatedAt ?? U,
+    version: item.version,
+    sourceCode: 'MOCK',
+    changedTiers: [],
+    partialPreview:
+      item.firstPrizeNumber && item.status === 'PARTIAL'
+        ? {
+            series: item.firstPrizeNumber.slice(0, 2),
+            numberValue: item.firstPrizeNumber.replace(/\D/g, ''),
+            approvedAt: U,
+          }
+        : null,
+    firstPrizes,
+  };
+}
+
 /**
  * 统一 mock 分发入口。命中返回 ApiResult，未命中返回 null（回落到真实请求）。
  * 在 client.request 顶部调用；正式联调时删除该文件与 client 的注入即可。
@@ -355,8 +432,113 @@ export function mockDispatch(
   path: string,
   params?: Record<string, unknown>,
   data?: unknown,
-): { code: string; message: string; data: unknown; traceId: string } | null {
+): {
+  code: string;
+  success?: boolean;
+  msg?: string;
+  message?: string;
+  data: unknown;
+  traceId?: string;
+  requestId?: string;
+} | null {
   const p = path.replace(/^\/api\/v1/, '').replace(/\/$/, '');
+
+  if (method === 'GET' && p === '/config') {
+    return mockEnvelope({
+      timeZone: 'Asia/Kolkata',
+      currency: 'INR',
+      maxPageSize: 100,
+      serverTicketCheck: false,
+      provisionalResults: true,
+      officialUrl: 'https://www.lotteryagent.kerala.gov.in/result/public/',
+      drawAlertMode: 'LOCAL_SCHEDULE',
+      adSlots: [],
+    });
+  }
+
+  if (method === 'GET' && p === '/home') {
+    return mockEnvelope({
+      businessDate: D.slice(0, 10),
+      today: MOCK_RESULTS.slice(0, 2).map(toWireDraw),
+      recent: MOCK_RESULTS.slice(0, 6).map(toWireDraw),
+    });
+  }
+
+  if (method === 'GET' && p === '/lotteries') {
+    return mockEnvelope(MOCK_LOTTERIES.map(toWireLottery));
+  }
+
+  const lotteryMatch = p.match(/^\/lotteries\/([^/]+)$/);
+  if (method === 'GET' && lotteryMatch) {
+    const item = MOCK_LOTTERIES.find((lottery) => lottery.code === decodeURIComponent(lotteryMatch[1]));
+    return mockEnvelope(item ? toWireLottery(item) : null);
+  }
+
+  if (method === 'GET' && p === '/draws') {
+    let items = MOCK_RESULTS.map(toWireDraw);
+    const gameKey = params?.gameKey as string | undefined;
+    const q = params?.q as string | undefined;
+    const status = params?.status as string | undefined;
+    const statusGroup = params?.statusGroup as string | undefined;
+    if (gameKey) items = items.filter((item) => item.gameKey === gameKey);
+    if (q) items = items.filter((item) => `${item.name} ${item.drawNo}`.toLowerCase().includes(q.toLowerCase()));
+    if (status) items = items.filter((item) => item.resultStatus === status);
+    if (statusGroup === 'FULL')
+      items = items.filter((item) => ['PROVISIONAL', 'COMPLETE', 'CORRECTED'].includes(item.resultStatus));
+    if (statusGroup === 'FLASH') items = items.filter((item) => item.resultStatus === 'PARTIAL');
+    if (statusGroup === 'CORRECTED') items = items.filter((item) => item.resultStatus === 'CORRECTED');
+    if (statusGroup === 'PENDING') items = items.filter((item) => item.resultStatus === 'PENDING');
+    const page = Number(params?.page ?? 1);
+    const pageSize = Number(params?.pageSize ?? 20);
+    return mockEnvelope({
+      items: items.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      pageSize,
+      total: items.length,
+    });
+  }
+
+  if (method === 'GET' && p === '/draws/recent')
+    return mockEnvelope(MOCK_RESULTS.slice(0, Number(params?.limit ?? 10)).map(toWireDraw));
+  if (method === 'GET' && p === '/draws/today') return mockEnvelope(MOCK_RESULTS.slice(0, 2).map(toWireDraw));
+  if (method === 'GET' && p === '/draws/upcoming')
+    return mockEnvelope(MOCK_RESULTS.filter((item) => item.status === 'PENDING').map(toWireDraw));
+  if (method === 'GET' && p === '/draws/calendar')
+    return mockEnvelope([...new Set(MOCK_RESULTS.map((item) => item.drawDate.slice(0, 10)))].sort());
+
+  const drawResultsMatch = p.match(/^\/draws\/([^/]+)\/results$/);
+  if (method === 'GET' && drawResultsMatch) {
+    const id = decodeURIComponent(drawResultsMatch[1]);
+    const draw = toWireDraw(MOCK_RESULTS.find((item) => item.id === id) ?? MOCK_RESULTS[0]);
+    const entries =
+      MOCK_DETAIL[id]?.prizes.flatMap((group, groupIndex) =>
+        group.numbers.map((number, index) => toWirePrize(group.tier, index, number, group.amount, group.region)),
+      ) ?? draw.firstPrizes;
+    return mockEnvelope({
+      draw,
+      currency: 'INR',
+      available: entries.length > 0 && draw.resultStatus !== 'PENDING',
+      entries,
+    });
+  }
+
+  const drawMatch = p.match(/^\/draws\/([^/]+)$/);
+  if (method === 'GET' && drawMatch) {
+    const item = MOCK_RESULTS.find((result) => result.id === decodeURIComponent(drawMatch[1])) ?? MOCK_RESULTS[0];
+    return mockEnvelope(toWireDraw(item));
+  }
+
+  if (method === 'POST' && p === '/tickets/recognize') {
+    return mockEnvelope({
+      recognized: false,
+      gameKey: null,
+      drawNo: null,
+      drawDate: null,
+      series: null,
+      ticketNumber: null,
+      confidence: null,
+    });
+  }
 
   // POST /results/{id}/ticket-check
   const checkMatch = p.match(/^\/results\/[^/]+\/ticket-check$/);

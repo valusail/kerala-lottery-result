@@ -6,7 +6,9 @@ import { CardSkeleton } from '@/src/components/Skeleton';
 import { ErrorState } from '@/src/components/EmptyState';
 import { PageNavBar } from '@/src/components/PageNavBar';
 import { PrizeTierCard, NumberFinder, filterPrizesByQuery } from '@/src/components/PrizeTierCard';
-import { useResultDetail, useResultSource } from '@/src/hooks/useResultDetail';
+import { useResultDetail } from '@/src/hooks/useResultDetail';
+import { useConfig } from '@/src/hooks/useConfig';
+import { useI18n } from '@/src/i18n';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatDateDDMMYYYY, formatDrawTime } from '@/src/utils/format';
@@ -19,20 +21,23 @@ export default function DrawDetailScreen() {
   const replaceWithFallback = useRouteBack({ hasSource, fallback: '/draw-list' });
   const resultId = id ?? null;
   const detail = useResultDetail(resultId);
-  const source = useResultSource(resultId);
+  const config = useConfig();
+  const { t, language } = useI18n();
   const [query, setQuery] = useState('');
 
   const d = detail.data;
   /** Partial 态（设计 21:2762）：不显示 Find your number，按钮为描边样式。 */
-  const isPendingDetail = d?.status === 'PARTIAL';
+  const isPendingDetail = Boolean(
+    d && ['PENDING', 'PARTIAL', 'PROVISIONAL', 'UNAVAILABLE', 'PARSE_FAILED', 'REVIEWING'].includes(d.status),
+  );
 
   const openOfficial = () => {
-    const url = source.data?.resultUrl;
+    const url = config.data?.officialUrl;
     if (!url) {
-      Toast.show('Official link is not available yet');
+      Toast.show(t('error.officialLinkUnavailable'));
       return;
     }
-    Linking.openURL(url).catch(() => Toast.show('Unable to open link'));
+    Linking.openURL(url).catch(() => Toast.show(t('error.unableToOpenLink')));
   };
 
   return (
@@ -47,16 +52,16 @@ export default function DrawDetailScreen() {
         <CardSkeleton />
       ) : detail.isError || !d ? (
         <ErrorState
-          title="Result unavailable"
-          subtitle="This draw could not be loaded. It may not be published yet."
-          onRetry={() => detail.refetch()}
+          title={t('error.resultUnavailable')}
+          subtitle={t('error.drawCouldNotLoad')}
+          onRetry={() => void detail.refresh()}
         />
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <View>
             <Text style={styles.name}>{d.lotteryName}</Text>
             <Text style={styles.metaLine}>
-              {formatDateDDMMYYYY(d.drawDate)} · {d.drawNo} · {formatDrawTime(d.drawTime) ?? ''} IST
+              {formatDateDDMMYYYY(d.drawDate, language)} · {d.drawNo} · {formatDrawTime(d.drawTime) ?? ''} IST
             </Text>
           </View>
 
@@ -81,11 +86,11 @@ export default function DrawDetailScreen() {
               </View>
             ) : searching ? (
               <View style={styles.emptyPrize}>
-                <Text style={styles.emptyPrizeText}>No prize numbers match “{query}”.</Text>
+                <Text style={styles.emptyPrizeText}>{t('draw.noPrizeMatch', { query })}</Text>
               </View>
             ) : (
               <View style={styles.emptyPrize}>
-                <Text style={styles.emptyPrizeText}>No prize numbers have been published for this draw yet.</Text>
+                <Text style={styles.emptyPrizeText}>{t('draw.noPrizePublished')}</Text>
               </View>
             );
           })()}
@@ -96,21 +101,13 @@ export default function DrawDetailScreen() {
             onPress={openOfficial}
           >
             <Text style={[styles.verifyBtnText, isPendingDetail ? styles.verifyBtnTextOutline : null]}>
-              Verify on official website
+              {t('draw.officialWebsite')}
             </Text>
           </Pressable>
 
           <View style={styles.about}>
-            <Text style={styles.aboutTitle}>About Results</Text>
-            <Text style={styles.aboutText}>
-              Results are collected from publicly available sources. While
-              {'\n'}
-              we make every effort to be accurate, always verify awinning
-              {'\n'}
-              ticket against the official Kerala Lottery result
-              {'\n'}
-              before claiming a prize.
-            </Text>
+            <Text style={styles.aboutTitle}>{t('draw.aboutResults')}</Text>
+            <Text style={styles.aboutText}>{t('draw.aboutText')}</Text>
           </View>
         </ScrollView>
       )}

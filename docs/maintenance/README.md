@@ -1,5 +1,35 @@
 # 项目维护
 
+### 2026-12-30 Apifox v1.6 接口接入与四语切换
+
+**目标与风险**
+
+按照 `/Users/a1234/Downloads/apifox.json` 接入 Kerala Lottery mobile API v1.6，并使用用户提供的测试网关 `https://test-lt-gw.dream22.dev`。接口字段、业务码和结果可用性会影响首页、历史、详情和查票流程。真实 OCR、真实设备和生产环境仍需单独验证。
+
+**实际改动**
+
+- `src/api/client.ts` 统一处理请求地址、`Accept-Language`、Apifox `{ code, success, msg, data }` envelope、业务错误、HTTP 错误、超时、取消、请求追踪信息和 multipart 上传。
+- `src/api/` 和 `src/api/ts/` 新增 config、home、lotteries、draws、results 和 tickets/recognize 端点及 DTO。页面通过 hooks 使用接口，未直接发起 HTTP 请求。
+- 刷新逻辑参考 remittance-app 的 query client 模式。hooks 暴露 `refresh`，内部调用 `queryClient.invalidateQueries`，页面没有使用 `results.refetch()` 或其他 `.refetch()`。
+- `src/i18n/en.ts`、`src/i18n/hi.ts`、`src/i18n/ta.ts` 和 `src/i18n/ml.ts` 分别维护 English、Hindi、Tamil 和 Malayalam 词条，组织方式参考 remittance-app。`src/i18n/index.tsx` 只负责资源注册、Provider 和语言切换。默认语言为 English，选择结果使用 AsyncStorage 持久化，并同步请求语言、查询缓存和 Web 文档语言。
+- 首页、查票、历史、搜索、设置、详情和共享组件接入多语言。设置页使用 `/config` 返回的官方入口，查票页接入 `/tickets/recognize` 图片选择和识别结果回填。
+- `.env.development` 和 `eas.json` 的 test profile 使用 `https://test-lt-gw.dream22.dev`，mock 只在 `EXPO_PUBLIC_USE_MOCK=1` 时启用。
+- `app/_layout.tsx`、`app/+not-found.tsx` 和占位错误页的兜底文案也接入语言资源。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过。
+- `pnpm build:test:web` 通过，13 个静态路由导出到 `dist/web/test`。
+- `pnpm build:test:local:android` 通过，生成 `dist/keralaLotteryTest.apk`，文件约 48 MB。
+- 真实网关的 `/api/v1/config`、`/api/v1/home`、`/api/v1/lotteries`、`/api/v1/draws` 和 `/api/v1/draws/today` 使用 curl 返回 HTTP 200、业务码 `0000` 和 `success=true`。四个 `Accept-Language` 值 `en`、`hi`、`ta`、`ml` 均可发送并得到成功响应。当前网关对 `en`、`hi`、`ta` 返回英文消息，对 `ml` 返回 Malayalam 消息，客户端文案仍按本地资源切换。
+- `rg` 复核未发现页面或 hooks 中的 `.refetch(` 调用，也未发现旧的 `test-rt-gw.dream22.dev` 配置。
+
+**遗留问题**
+
+- 尚未用真实照片验证 OCR 服务的识别成功、识别失败和异常网络流程。
+- 尚未在 Android 或 iOS 真机验证本轮接口、语言切换和图片上传，也未执行生产发布验证。
+- 真实网关当前首页的 `today` 可能为空，页面会按空数据状态展示，这是服务端数据状态，不使用 mock 结果替代。
+
 ### 2026-12-29 Android 吸顶分段栏点击修正
 
 **目标与风险**

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type ComponentRef } from 'react';
-import { View, Text, TextInput, Pressable, Image, ScrollView, StyleSheet } from 'react-native';
+import { Platform, View, Text, TextInput, Pressable, Image, ScrollView, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 
 import { Images } from '@/src/assets/images';
 import { PageHeader } from '@/src/components/PageHeader';
@@ -9,7 +10,9 @@ import { AdCard } from '@/src/components/AdCard';
 import { LinearGradient } from '@/src/components/LinearGradient';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { fetchResultsApi, fetchTicketCheckApi } from '@/src/api/results';
+import { useTicketRecognition } from '@/src/hooks/useTicketRecognition';
 import { Toast } from '@/src/lib/toast';
+import { useI18n } from '@/src/i18n';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import {
   formatDateDDMMYYYY,
@@ -97,27 +100,32 @@ function TicketCheckOutcomeView({
   onViewDetail: () => void;
   onHome: () => void;
 }) {
+  const { t, language } = useI18n();
   const matched = outcome.response?.items.filter((item) => item.matched) ?? [];
   const isUnconfirmed =
     outcome.response === null ||
     Boolean(outcome.unavailableReason) ||
     ['PENDING', 'PARTIAL', 'UNAVAILABLE', 'PARSE_FAILED'].includes(outcome.response.status);
-  const title = isUnconfirmed ? 'Unconfirmed' : matched.length > 0 ? 'Congratulations!' : 'No Prize Found';
-  const note = isUnconfirmed
-    ? (outcome.unavailableReason ?? 'Please wait for the complete result.')
+  const title = isUnconfirmed
+    ? t('search.unconfirmed')
     : matched.length > 0
-      ? 'This ticket matches a published prize in this draw.'
-      : 'This number is not in the published result for this draw.';
+      ? t('search.congratulations')
+      : t('search.noPrizeFound');
+  const note = isUnconfirmed
+    ? (outcome.unavailableReason ?? t('search.waitForComplete'))
+    : matched.length > 0
+      ? t('search.ticketWon')
+      : t('search.ticketNotInResult');
 
   return (
     <View style={styles.outcomeWrap}>
-      <Text style={styles.outcomeEyebrow}>RESULT</Text>
+      <Text style={styles.outcomeEyebrow}>{t('search.resultEyebrow')}</Text>
       <View style={styles.outcomeCard}>
         <Text style={styles.outcomeTitle}>{title}</Text>
-        {matched.length > 0 ? <Text style={styles.outcomeLead}>This ticket won a prize.</Text> : null}
+        {matched.length > 0 ? <Text style={styles.outcomeLead}>{t('search.ticketWon')}</Text> : null}
         {matched.map((item) => (
           <View key={`${item.ticketNumber}-${item.prizeTier ?? 'prize'}`} style={styles.outcomePrizeRow}>
-            <Text style={styles.outcomePrizeTier}>{item.prizeTier ?? 'Prize'}</Text>
+            <Text style={styles.outcomePrizeTier}>{item.prizeTier ?? t('search.prize')}</Text>
             <Text style={styles.outcomePrizeAmount}>{formatINR(item.prizeAmount)}</Text>
           </View>
         ))}
@@ -126,31 +134,30 @@ function TicketCheckOutcomeView({
         <View style={styles.outcomeStamp}>
           <View style={styles.outcomeStampText}>
             <Text style={styles.outcomeDrawName}>{outcome.target.lotteryName}</Text>
-            <Text style={styles.outcomeDrawDate}>{formatDateDDMMYYYY(outcome.target.drawDate)}</Text>
+            <Text style={styles.outcomeDrawDate}>{formatDateDDMMYYYY(outcome.target.drawDate, language)}</Text>
           </View>
           <Text style={styles.outcomeDrawNo}>{outcome.target.drawNo}</Text>
         </View>
       </View>
       <Pressable accessibilityRole="button" style={styles.outcomePrimary} onPress={onAnother}>
-        <Text style={styles.outcomePrimaryText}>Check Another Ticket</Text>
+        <Text style={styles.outcomePrimaryText}>{t('search.checkAnother')}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" style={styles.outcomeSecondary} onPress={onViewDetail}>
-        <Text style={styles.outcomeSecondaryText}>View Full Result</Text>
+        <Text style={styles.outcomeSecondaryText}>{t('search.viewFullResult')}</Text>
       </Pressable>
       <View style={styles.outcomeLinks}>
         <Pressable accessibilityRole="button" onPress={onHome}>
-          <Text style={styles.outcomeLinkText}>Back to Home</Text>
+          <Text style={styles.outcomeLinkText}>{t('search.backHome')}</Text>
         </Pressable>
       </View>
-      <Text style={styles.outcomeNotice}>
-        Always confirm a winning ticket with the official Kerala Lottery result before claiming a prize.
-      </Text>
+      <Text style={styles.outcomeNotice}>{t('search.officialNotice')}</Text>
     </View>
   );
 }
 
 /** Search 页（设计 13:1192）：白大卡 r12 内 票号输入 → 日期行(Reset) → Check 按钮行(刷新) → OR → Select Draw 绿票卡。 */
 export default function CheckScreen() {
+  const { t } = useI18n();
   const [ticket, setTicket] = useState('');
   const [drawDate, setDrawDate] = useState<string | null>(todayInBusinessTz());
   const [datePickerOpen, setDatePickerOpen] = useState(false);
@@ -160,6 +167,7 @@ export default function CheckScreen() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const { data: lotteries } = useLotteries();
+  const ticketRecognition = useTicketRecognition();
 
   /* 默认选中第一张票卡（设计 26:1548 首卡即选中态）：数据加载后只设一次，不覆盖用户后续选择 */
   const didInitSelection = useRef(false);
@@ -180,7 +188,7 @@ export default function CheckScreen() {
   /** 输入非空且不满足校验（设计 26:1650 Notice + 26:1497 输入框红描边） */
   const showHint = normalized.length > 0 && !isValidTicketInput(normalized);
   /* 日期显示 26:1510: 2026/12/21（YYYY/MM/DD），与本页 Notice 文案口径一致 */
-  const dateLabel = drawDate ? formatYearSlashMonthSlashDay(drawDate) : 'Select a date';
+  const dateLabel = drawDate ? formatYearSlashMonthSlashDay(drawDate) : t('common.selectDate');
 
   const reset = () => {
     setTicket('');
@@ -195,11 +203,47 @@ export default function CheckScreen() {
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
   };
 
+  const scanTicket = async () => {
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 1,
+      });
+      const asset = picked.assets?.[0];
+      if (picked.canceled || !asset) return;
+      if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
+        Toast.show(t('search.ocrFileTooLarge'));
+        return;
+      }
+      Toast.loading(t('search.ocrSelecting'));
+      const file = {
+        uri: asset.uri,
+        name: asset.fileName ?? 'ticket-image.jpg',
+        type: asset.mimeType ?? 'image/jpeg',
+        ...(Platform.OS === 'web' ? { blob: await fetch(asset.uri).then((response) => response.blob()) } : {}),
+      };
+      const recognized = await ticketRecognition.mutateAsync({ file });
+      Toast.hide();
+      if (!recognized.recognized || !recognized.ticketNumber) {
+        Toast.show(t('search.ocrNotRecognized'));
+        return;
+      }
+      setTicket(`${recognized.series ? `${recognized.series} ` : ''}${recognized.ticketNumber}`);
+      if (recognized.drawDate) setDrawDate(recognized.drawDate);
+      if (recognized.gameKey) setSelectedLotteryCode(recognized.gameKey);
+      Toast.show(t('search.ocrRecognized'));
+    } catch {
+      Toast.hide();
+      Toast.show(t('search.ocrNotRecognized'));
+    }
+  };
+
   const onCheck = async () => {
     if (!canCheck || drawDate === null) return;
     const numbers = [normalized];
     setChecking(true);
-    Toast.loading('Checking…');
+    Toast.loading(t('search.checking'));
     try {
       const { items } = await fetchResultsApi({ from: drawDate, to: drawDate, pageSize: 50 });
       const target = selectedLotteryCode
@@ -207,7 +251,7 @@ export default function CheckScreen() {
         : items[0];
       if (!target) {
         Toast.hide();
-        Toast.show('No draw found for this date');
+        Toast.show(t('search.noDrawFound'));
         return;
       }
       const notReady: ResultStatus[] = ['PENDING', 'UNAVAILABLE', 'PARSE_FAILED'];
@@ -217,7 +261,7 @@ export default function CheckScreen() {
           target,
           ticketNumber: normalized,
           response: null,
-          unavailableReason: 'Please wait for the complete result.',
+          unavailableReason: t('search.waitForComplete'),
         });
         return;
       }
@@ -231,7 +275,7 @@ export default function CheckScreen() {
       });
     } catch {
       Toast.hide();
-      Toast.show('Unable to check ticket');
+      Toast.show(t('search.unableToCheck'));
     } finally {
       setChecking(false);
     }
@@ -256,8 +300,8 @@ export default function CheckScreen() {
         ) : (
           <>
             <View style={styles.titleBlock}>
-              <Text style={styles.title}>Search</Text>
-              <Text style={styles.subtitle}>Check a single ticket against Kerala lottery results by date or draw.</Text>
+              <Text style={styles.title}>{t('tab.search')}</Text>
+              <Text style={styles.subtitle}>{t('search.subtitle')}</Text>
             </View>
 
             {/* Notice 提示卡（设计 26:1650: 351×58 r12，底 #EB3E3E@13% + 描边 #EB3E3E 0.5，
@@ -271,9 +315,11 @@ export default function CheckScreen() {
                   accessibilityElementsHidden
                 />
                 <Text style={styles.noticeText}>
-                  Please enter at least 4 digits to search(e.g.
+                  {t('search.invalidTicket')}
                   {'\n'}
-                  6935,BT 236935)
+                  (e.g.
+                  {'\n'}
+                  6935, BT 236935)
                 </Text>
               </View>
             ) : null}
@@ -281,29 +327,29 @@ export default function CheckScreen() {
             <View style={styles.card}>
               {/* 票号输入行（13:1607: 输入 273×44 #F2F2F2 r10 + 相机钮 44×44 #E8F3EB r10；
               校验不通过时输入框红描边 #EB3E3E 1px（设计 26:1497）） */}
-              <Text style={styles.label}>Ticket Number</Text>
+              <Text style={styles.label}>{t('search.ticketNumber')}</Text>
               <View style={styles.ticketRow}>
                 <TextInput
                   value={ticket}
                   onChangeText={setTicket}
-                  placeholder="BJ 834015"
+                  placeholder={t('search.ticketPlaceholder')}
                   placeholderTextColor={Colors.muted}
                   autoCapitalize="characters"
                   style={[styles.input, showHint && styles.inputError]}
-                  accessibilityLabel="Ticket number"
+                  accessibilityLabel={t('search.ticketNumber')}
                 />
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Scan ticket with camera"
+                  accessibilityLabel={t('search.scanTicket')}
                   style={styles.sqBtn}
-                  onPress={() => Toast.show('OCR scanning is coming soon')}
+                  onPress={() => void scanTicket()}
                 >
                   <Image source={Images.camera} style={styles.sqIcon} resizeMode="contain" />
                 </Pressable>
               </View>
 
               {/* 日期行（13:1605: 灰条 327×44，日期 14/400 左 + 日历图标 + Reset 14/700 主色） */}
-              <Text style={styles.label}>Draw Date(Mandatory)</Text>
+              <Text style={styles.label}>{t('search.drawDate')}</Text>
               <View style={styles.dateRow}>
                 <Pressable
                   accessibilityRole="button"
@@ -316,7 +362,7 @@ export default function CheckScreen() {
                   </View>
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={reset} style={styles.resetPad}>
-                  <Text style={styles.resetText}>Reset</Text>
+                  <Text style={styles.resetText}>{t('common.reset')}</Text>
                 </Pressable>
               </View>
 
@@ -328,7 +374,7 @@ export default function CheckScreen() {
                   onPress={onCheck}
                   disabled={!canCheck}
                 >
-                  <Text style={styles.checkBtnText}>Check Winning Ticket</Text>
+                  <Text style={styles.checkBtnText}>{t('search.checkWinningTicket')}</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" style={styles.sqBtn} onPress={reset}>
                   <Image source={Images.refresh} style={styles.sqIcon} resizeMode="contain" />
@@ -338,18 +384,18 @@ export default function CheckScreen() {
               {/* OR 分割线（13:1633: 两侧 hairline 灰线 + 中间 OR 12/400 灰） */}
               <View style={styles.orDivider}>
                 <View style={styles.orLine} />
-                <Text style={styles.orText}>OR</Text>
+                <Text style={styles.orText}>{t('common.or')}</Text>
                 <View style={styles.orLine} />
               </View>
 
               {/* Select Draw：绿色渐变票卡横向滚动（13:1723, 卡 151×62 间距 ~10） */}
-              <Text style={styles.label}>Select Draw</Text>
+              <Text style={styles.label}>{t('search.selectDraw')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.drawRow}>
                 {(lotteries ?? []).map((meta) => (
                   <DrawCard
                     key={meta.code}
                     meta={meta}
-                    dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : 'Select a date'}
+                    dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : t('common.selectDate')}
                     selected={selectedLotteryCode === meta.code}
                     onPress={() => setSelectedLotteryCode(selectedLotteryCode === meta.code ? null : meta.code)}
                   />

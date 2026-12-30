@@ -9,9 +9,16 @@ type PlaceholderScreenProps = {
   href?: Href;
   dismissTo?: boolean;
   onRetry?: () => void;
+  retryLabel?: string;
 };
 
-export function PlaceholderScreen({ children, href, dismissTo, onRetry }: PlaceholderScreenProps) {
+export function PlaceholderScreen({
+  children,
+  href,
+  dismissTo,
+  onRetry,
+  retryLabel = 'Try again',
+}: PlaceholderScreenProps) {
   return (
     <SafeAreaView style={styles.screen}>
       {href ? (
@@ -23,7 +30,7 @@ export function PlaceholderScreen({ children, href, dismissTo, onRetry }: Placeh
       )}
       {onRetry ? (
         <Text accessibilityRole="button" onPress={onRetry} style={styles.link}>
-          Try again
+          {retryLabel}
         </Text>
       ) : null}
     </SafeAreaView>

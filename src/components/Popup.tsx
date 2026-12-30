@@ -27,6 +27,7 @@ import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-
 import Svg, { Path } from 'react-native-svg';
 
 import { Colors, FontSize, FontWeight } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
 
 type DismissPopup = (afterClose?: () => void) => void;
 
@@ -89,6 +90,7 @@ export function Popup({
   headerStyle,
   closeIconColor = Colors.muted,
 }: PopupProps) {
+  const { t } = useI18n();
   // 底部统一避让系统导航栏: 取 safe-area 实时 insets、启动时系统窗口 insets(initialWindowMetrics,
   // Android edge-to-edge 下含导航栏高度, Modal 内 useSafeAreaInsets 可能取不到时兜底)、最小 16 三者最大
   const { bottom: safeBottom } = useSafeAreaInsets();
@@ -216,7 +218,7 @@ export function Popup({
         <Pressable
           style={styles.shim}
           accessibilityRole="button"
-          accessibilityLabel="Close popup"
+          accessibilityLabel={t('language.close')}
           onPress={closePopup}
         />
         <Animated.View
@@ -245,7 +247,7 @@ export function Popup({
               <Text style={[styles.title, titleStyle]}>{title}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Close"
+                accessibilityLabel={t('common.close')}
                 onPress={closePopup}
                 hitSlop={10}
                 style={styles.closeBtn}

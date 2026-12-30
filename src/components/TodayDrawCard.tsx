@@ -4,20 +4,22 @@ import { Images } from '@/src/assets/images';
 import { RESULT_CARD_STATUS } from '@/src/components/StatusBadge';
 import { Colors, FontSize, FontWeight, Radius } from '@/src/theme';
 import { formatDrawTime, formatClockTime } from '@/src/utils/format';
+import { useI18n } from '@/src/i18n';
 
 import type { ResultSummary } from '@/src/api/ts/result';
 
-function statusLabel(status: ResultSummary['status']): string {
-  switch (status) {
-    case 'PENDING':
-      return 'Pending';
-    case 'PARTIAL':
-      return 'Partial';
-    case 'CORRECTED':
-      return 'Corrected';
-    default:
-      return 'Complete';
-  }
+function statusLabel(status: string, t: (key: string) => string): string {
+  const keyByStatus: Record<string, string> = {
+    PENDING: 'status.pending',
+    PARTIAL: 'status.partial',
+    PROVISIONAL: 'status.provisional',
+    COMPLETE: 'status.complete',
+    CORRECTED: 'status.corrected',
+    PARSE_FAILED: 'status.parseFailed',
+    UNAVAILABLE: 'status.unavailable',
+    REVIEWING: 'status.reviewing',
+  };
+  return t(keyByStatus[status] ?? 'status.complete');
 }
 
 /**
@@ -26,6 +28,7 @@ function statusLabel(status: ResultSummary['status']): string {
  * 白内卡 331×50 r12（票券插画 + "Partial number available / Prize pending"）；底 source 行。
  */
 export function TodayDrawCard({ latest, onPress }: { latest?: ResultSummary; onPress?: () => void }) {
+  const { t } = useI18n();
   const partial = latest?.status === 'PARTIAL';
   /** 状态三态色（已开奖=绿 / 未开奖=灰 / 部分开奖=蓝），与结果卡共用 RESULT_CARD_STATUS。 */
   const statusColor = latest ? (RESULT_CARD_STATUS[latest.status]?.color ?? Colors.primary) : Colors.primary;
@@ -33,14 +36,14 @@ export function TodayDrawCard({ latest, onPress }: { latest?: ResultSummary; onP
   const inner = (
     <>
       {/* 顶部（11:286/11:287）："Today's Draw" 12/600 @0.7 (10,10) + 彩种名 24/700 (10,31) */}
-      <Text style={styles.kicker}>Today&apos;s Draw</Text>
-      <Text style={styles.name}>{latest ? latest.lotteryName : 'No result yet'}</Text>
+      <Text style={styles.kicker}>{t('home.todayDraw')}</Text>
+      <Text style={styles.name}>{latest ? latest.lotteryName : t('home.noResultYet')}</Text>
 
       {/* 状态 pill（12:315: 白 r12 高24, 右10 @ y10; 点 4×4 #075B49 + 状态 12/400 黑） */}
       {latest ? (
         <View style={styles.statusPill}>
           <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-          <Text style={styles.statusText}>{statusLabel(latest.status)}</Text>
+          <Text style={styles.statusText}>{statusLabel(latest.status, t)}</Text>
         </View>
       ) : null}
 
@@ -57,22 +60,24 @@ export function TodayDrawCard({ latest, onPress }: { latest?: ResultSummary; onP
           </View>
         </View>
       ) : (
-        <Text style={styles.metaTime}>Check back after the next draw window</Text>
+        <Text style={styles.metaTime}>{t('home.checkBack')}</Text>
       )}
 
       {/* 白内卡（12:389: 331×50 r12 @ (10,93); 插画 35×34 左10 + 标题 16/700 / 副 12/400 灰） */}
       <View style={styles.whiteCard}>
         <Image source={Images.ticketIllustration} style={styles.whiteCardArt} resizeMode="contain" />
         <View style={styles.whiteCardText}>
-          <Text style={styles.whiteCardTitle}>{partial ? 'Partial number available' : 'Result available'}</Text>
-          {partial ? <Text style={styles.whiteCardSub}>Prize pending</Text> : null}
+          <Text style={styles.whiteCardTitle}>
+            {partial ? t('home.partialNumberAvailable') : t('home.resultAvailable')}
+          </Text>
+          {partial ? <Text style={styles.whiteCardSub}>{t('status.prizePending')}</Text> : null}
         </View>
       </View>
 
       {/* source 行（12:302: 12/400 @0.5, (11,153)） */}
       {latest ? (
         <Text style={styles.sourceLine}>
-          Source status · demo fixture · updated {formatClockTime(latest.updatedAt)}
+          {t('home.sourceStatus')} · {t('home.demoFixture')} · {t('home.updated')} {formatClockTime(latest.updatedAt)}
         </Text>
       ) : null}
     </>

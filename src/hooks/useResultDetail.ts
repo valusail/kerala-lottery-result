@@ -1,5 +1,6 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { getRequestLanguage } from '@/src/api/client';
 import { fetchResultDetailApi, fetchResultSourceApi, fetchTicketCheckApi } from '@/src/api/results';
 
 export const RESULT_DETAIL_STALE_MS = 5 * 60 * 1000;
@@ -7,18 +8,21 @@ export const RESULT_SOURCE_STALE_MS = 10 * 60 * 1000;
 
 /** 结果详情（staleTime 5 分钟）。 */
 export function useResultDetail(resultId: string | null) {
-  return useQuery({
-    queryKey: ['result', resultId],
+  const queryClient = useQueryClient();
+  const queryKey = ['result', getRequestLanguage(), resultId] as const;
+  const query = useQuery({
+    queryKey,
     queryFn: ({ signal }) => fetchResultDetailApi(resultId!, signal),
     enabled: Boolean(resultId),
     staleTime: RESULT_DETAIL_STALE_MS,
   });
+  return { ...query, refresh: () => queryClient.invalidateQueries({ queryKey, exact: true }) };
 }
 
 /** 来源追溯（staleTime 10 分钟）。 */
 export function useResultSource(resultId: string | null) {
   return useQuery({
-    queryKey: ['result-source', resultId],
+    queryKey: ['result-source', getRequestLanguage(), resultId],
     queryFn: ({ signal }) => fetchResultSourceApi(resultId!, signal),
     enabled: Boolean(resultId),
     staleTime: RESULT_SOURCE_STALE_MS,

@@ -26,6 +26,7 @@ import Svg, { Line, Path, Polygon, Rect } from 'react-native-svg';
 import { Popup } from '@/src/components/Popup';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
 import { todayInBusinessTz } from '@/src/utils/format';
+import { useI18n } from '@/src/i18n';
 
 interface TimeFilterPickerProps {
   visible: boolean;
@@ -38,7 +39,6 @@ interface TimeFilterPickerProps {
   onClose: () => void;
 }
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = [
   'January',
   'February',
@@ -141,6 +141,7 @@ function TrashIcon() {
 }
 
 export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }: TimeFilterPickerProps) {
+  const { language, t } = useI18n();
   const [month, setMonth] = useState(() => (value ? parseISO(value).m : parseISO(todayInBusinessTz()).m));
   const [year, setYear] = useState(() => (value ? parseISO(value).y : parseISO(todayInBusinessTz()).y));
   // 视图: day=单月日历, year=年月手风琴（点标题切换, 45:1708）
@@ -317,7 +318,27 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
 
   const selectDate = (iso: string) => onSelect(iso);
 
-  const monthLabel = `${MONTHS[month]} ${year}`;
+  const monthNames = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, index) =>
+        new Intl.DateTimeFormat(language, { month: 'long' }).format(new Date(Date.UTC(2024, index, 1))),
+      ),
+    [language],
+  );
+  const monthNamesShort = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, index) =>
+        new Intl.DateTimeFormat(language, { month: 'short' }).format(new Date(Date.UTC(2024, index, 1))),
+      ),
+    [language],
+  );
+  const weekdays = useMemo(() => {
+    const monday = new Date(Date.UTC(2024, 0, 1));
+    return Array.from({ length: 7 }, (_, index) =>
+      new Intl.DateTimeFormat(language, { weekday: 'short' }).format(new Date(monday.getTime() + index * 86400000)),
+    );
+  }, [language]);
+  const monthLabel = `${monthNames[month] ?? MONTHS[month]} ${year}`;
 
   /** 点标题 "December 2026 ▼"：日视图 → 年月手风琴（45:1708）；再点回日视图。 */
   const toggleView = () => {
@@ -379,7 +400,12 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
       contentStyleScroll={styles.contentScroll}
     >
       {/* 抓手条 54×4 r2 #C5C4C5 (45:1209) */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.handleBtn}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('common.close')}
+        onPress={onClose}
+        style={styles.handleBtn}
+      >
         <View style={styles.handle} />
       </Pressable>
 
@@ -395,7 +421,12 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
                 <Polygon points="6.5,0 0,9 13,9" fill={Colors.text} />
               </Svg>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" style={styles.closeBtn} onPress={onClose}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('common.close')}
+              style={styles.closeBtn}
+              onPress={onClose}
+            >
               <CloseIcon />
             </Pressable>
           </View>
@@ -455,7 +486,9 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
                                 style={[styles.monthCell, on && styles.monthCellOn]}
                                 onPress={() => pickMonth(i)}
                               >
-                                <Text style={[styles.monthText, on && styles.monthTextOn]}>{MONTHS_SHORT[i]}</Text>
+                                <Text style={[styles.monthText, on && styles.monthTextOn]}>
+                                  {monthNamesShort[i] ?? MONTHS_SHORT[i]}
+                                </Text>
                               </Pressable>
                             );
                           })}
@@ -483,7 +516,7 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
             <View style={styles.chevrons}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Previous month"
+                accessibilityLabel={t('date.previousMonth')}
                 style={styles.chevronBtn}
                 onPress={() => changeMonth(-1)}
               >
@@ -491,7 +524,7 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Next month"
+                accessibilityLabel={t('date.nextMonth')}
                 style={styles.chevronBtn}
                 onPress={() => changeMonth(1)}
               >
@@ -504,7 +537,7 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
               上/当/下月三联并排, 相邻月数据始终可见, 消除翻月空白） */}
           <Animated.View {...panResponder.panHandlers}>
             <View style={styles.weekRow}>
-              {WEEKDAYS.map((w) => (
+              {weekdays.map((w) => (
                 <Text key={w} style={styles.weekday}>
                   {w}
                 </Text>
@@ -538,7 +571,7 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
         <View style={styles.footer}>
           <Pressable accessibilityRole="button" style={styles.clearBtn} onPress={onClear}>
             <TrashIcon />
-            <Text style={styles.clearText}>Clear</Text>
+            <Text style={styles.clearText}>{t('date.clear')}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -550,7 +583,7 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
               selectDate(todayIso);
             }}
           >
-            <Text style={styles.todayText}>Today</Text>
+            <Text style={styles.todayText}>{t('common.today')}</Text>
           </Pressable>
         </View>
       ) : null}

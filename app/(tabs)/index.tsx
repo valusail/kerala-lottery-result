@@ -10,7 +10,9 @@ import { ListSkeleton } from '@/src/components/Skeleton';
 import { ErrorState, EmptyState } from '@/src/components/EmptyState';
 import { TodayDrawCard } from '@/src/components/TodayDrawCard';
 import { useLotteries } from '@/src/hooks/useLotteries';
-import { useResults } from '@/src/hooks/useResults';
+import { useHome } from '@/src/hooks/useHome';
+import { toResultSummary } from '@/src/api/results';
+import { useI18n } from '@/src/i18n';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
 import { chunkPairs } from '@/src/utils/format';
 
@@ -19,10 +21,17 @@ import type { ResultSummary } from '@/src/api/ts/result';
 const M = 12; // 内容左右边距（设计 375 宽，内容 351 → 各 12）
 
 export default function HomeScreen() {
-  const today = useResults({ pageSize: 50 });
+  const home = useHome();
   const { data: lotteries } = useLotteries();
-  const latest: ResultSummary | undefined = today.data?.items[0];
-  const exploreItems = today.data?.items ?? [];
+  const { t } = useI18n();
+  const todayItems = home.data?.today ?? [];
+  const recentItems = home.data?.recent ?? [];
+  const latest: ResultSummary | undefined = todayItems[0]
+    ? toResultSummary(todayItems[0])
+    : recentItems[0]
+      ? toResultSummary(recentItems[0])
+      : undefined;
+  const exploreItems = recentItems.map(toResultSummary);
   const metaByCode = new Map((lotteries ?? []).map((m) => [m.code, m]));
 
   // Push a new detail entry so the back action returns to the exact Home state
@@ -35,41 +44,37 @@ export default function HomeScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl
-            refreshing={today.isRefetching}
-            onRefresh={() => today.refetch().then(() => undefined)}
-            tintColor={Colors.primary}
-          />
+          <RefreshControl refreshing={home.isRefetching} onRefresh={() => home.refresh()} tintColor={Colors.primary} />
         }
       >
-        <Text style={styles.pageTitle}>Kerala Lottery Results</Text>
+        <Text style={styles.pageTitle}>{t('home.title')}</Text>
         <TodayDrawCard latest={latest} onPress={latest ? () => openDetail(latest.id) : undefined} />
         <View style={styles.adSlot}>
           <AdCard image={Images.homeAdEtMoney} onPress={() => undefined} />
         </View>
 
         <View style={styles.exploreHead}>
-          <Text style={styles.sectionTitle}>Explore</Text>
+          <Text style={styles.sectionTitle}>{t('home.explore')}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.navigate({ pathname: '/draw-list', params: { from: 'home' } })}
             style={styles.seeAll}
           >
-            <Text style={styles.seeAllText}>See all</Text>
+            <Text style={styles.seeAllText}>{t('home.seeAll')}</Text>
             <UploadedRightArrow style={styles.seeAllChevron} />
           </Pressable>
         </View>
 
-        {today.isLoading ? (
+        {home.isLoading ? (
           <ListSkeleton rows={3} />
-        ) : today.isError ? (
+        ) : home.isError ? (
           <ErrorState
-            title="Results unavailable"
-            subtitle="The source did not respond. Keep your cached data and retry."
-            onRetry={() => today.refetch()}
+            title={t('error.resultsUnavailable')}
+            subtitle={t('error.sourceDidNotRespond')}
+            onRetry={() => void home.refresh()}
           />
         ) : exploreItems.length === 0 ? (
-          <EmptyState title="No draws published yet" subtitle="Check back after the next draw window." />
+          <EmptyState title={t('home.noDrawsPublished')} subtitle={t('home.checkBack')} />
         ) : (
           <View style={styles.grid}>
             {chunkPairs(exploreItems).map(([first, second]) => (

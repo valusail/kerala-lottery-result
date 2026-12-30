@@ -10,12 +10,14 @@ import { LinearGradient } from '@/src/components/LinearGradient';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { useLotteries } from '@/src/hooks/useLotteries';
-import { useResults } from '@/src/hooks/useResults';
+import { useDraws } from '@/src/hooks/useDraws';
+import { toResultSummary } from '@/src/api/results';
+import { useI18n } from '@/src/i18n';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
 import { RESULT_CARD_STATUS } from '@/src/components/StatusBadge';
-import { formatDateDDMMYYYY, formatDateISO, chunkPairs } from '@/src/utils/format';
+import { formatDateDDMMYYYY, chunkPairs } from '@/src/utils/format';
 
-import type { ResultStatus, ResultSummary } from '@/src/api/ts/result';
+import type { ResultSummary } from '@/src/api/ts/result';
 import { useRouteBack } from '@/src/hooks/useRouteBack';
 
 /**
@@ -28,12 +30,16 @@ import { useRouteBack } from '@/src/hooks/useRouteBack';
  */
 
 /** 状态 tab（设计 25:1153）：All states / Full / Flash / Corrected / Pending。 */
-const STATUS_TABS: { key: string; label: string; status?: ResultStatus }[] = [
-  { key: 'all', label: 'All states' },
-  { key: 'full', label: 'Full', status: 'COMPLETE' },
-  { key: 'flash', label: 'Flash', status: 'PARTIAL' },
-  { key: 'corrected', label: 'Corrected', status: 'CORRECTED' },
-  { key: 'pending', label: 'Pending', status: 'PENDING' },
+const STATUS_TABS: {
+  key: string;
+  labelKey: string;
+  statusGroup?: 'ALL' | 'FULL' | 'FLASH' | 'CORRECTED' | 'PENDING';
+}[] = [
+  { key: 'all', labelKey: 'draw.allStates', statusGroup: 'ALL' },
+  { key: 'full', labelKey: 'draw.full', statusGroup: 'FULL' },
+  { key: 'flash', labelKey: 'draw.flash', statusGroup: 'FLASH' },
+  { key: 'corrected', labelKey: 'draw.corrected', statusGroup: 'CORRECTED' },
+  { key: 'pending', labelKey: 'draw.pending', statusGroup: 'PENDING' },
 ];
 
 const M = 12; // 内容左右边距（375 屏，内容 351 → 各 12）
@@ -44,7 +50,7 @@ export default function DrawListScreen() {
   const hasSource = typeof from === 'string' && from.length > 0;
   const replaceWithFallback = useRouteBack({ hasSource, fallback: '/' });
   const { data: lotteries } = useLotteries();
-  const results = useResults({ pageSize: 50 });
+  const { t, language } = useI18n();
   const [lotCode, setLotCode] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [statusKey, setStatusKey] = useState('all');
@@ -66,20 +72,17 @@ export default function DrawListScreen() {
 
   const metaByCode = useMemo(() => new Map((lotteries ?? []).map((m) => [m.code, m])), [lotteries]);
 
-  const statusFilter = STATUS_TABS.find((t) => t.key === statusKey)?.status;
-  const items = useMemo(() => {
-    const all = results.data?.items ?? [];
-    const q = query.trim().toLowerCase();
-    return all.filter((r) => {
-      if (lotCode && r.lotteryCode !== lotCode) return false;
-      if (statusFilter && r.status !== statusFilter) return false;
-      if (fromDate && formatDateISO(r.drawDate) < formatDateISO(fromDate)) return false;
-      if (toDate && formatDateISO(r.drawDate) > formatDateISO(toDate)) return false;
-      if (q && ![r.lotteryName, r.drawNo, formatDateDDMMYYYY(r.drawDate)].some((v) => v.toLowerCase().includes(q)))
-        return false;
-      return true;
-    });
-  }, [results.data, lotCode, statusFilter, fromDate, toDate, query]);
+  const statusGroup = STATUS_TABS.find((tab) => tab.key === statusKey)?.statusGroup ?? 'ALL';
+  const draws = useDraws({
+    gameKey: lotCode ?? undefined,
+    fromDate: fromDate ?? undefined,
+    toDate: toDate ?? undefined,
+    q: query.trim() || undefined,
+    statusGroup,
+    includeFirstPrizes: true,
+    pageSize: 50,
+  });
+  const items = useMemo(() => (draws.data?.items ?? []).map(toResultSummary), [draws.data?.items]);
 
   const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id, from: 'draw-list' } });
 
@@ -102,21 +105,24 @@ export default function DrawListScreen() {
   return (
     <View style={styles.screen}>
       {/* Result 导航（160:773）：状态栏避让 + chevron 24 @x12 + 居中标题 Result 16/600 */}
-      <PageNavBar title="Result" onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())} />
+      <PageNavBar
+        title={t('tab.search')}
+        onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())}
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={results.isRefetching}
-            onRefresh={() => results.refetch().then(() => undefined)}
+            refreshing={draws.isRefetching}
+            onRefresh={() => draws.refresh()}
             tintColor={Colors.primary}
           />
         }
       >
         {/* 彩种 chips（25:1142：44×28 r14 间距 6，选中 #008365 白字，未选白底 #5E6662 字） */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-          <Chip label="All" active={lotCode === null} onPress={() => setLotCode(null)} />
+          <Chip label={t('draw.all')} active={lotCode === null} onPress={() => setLotCode(null)} />
           {chips.map((code) => (
             <Chip key={code} label={code} active={lotCode === code} onPress={() => setLotCode(code)} />
           ))}
@@ -128,16 +134,16 @@ export default function DrawListScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search lottery, period or date"
+            placeholder={t('draw.searchPlaceholder')}
             placeholderTextColor={Colors.muted}
             style={styles.searchText}
-            accessibilityLabel="Search lottery"
+            accessibilityLabel={t('draw.searchPlaceholder')}
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Refresh"
+            accessibilityLabel={t('common.retry')}
             hitSlop={6}
-            onPress={() => results.refetch()}
+            onPress={() => void draws.refresh()}
           >
             <Image source={Images.refresh} style={styles.searchIcon} resizeMode="contain" />
           </Pressable>
@@ -147,14 +153,14 @@ export default function DrawListScreen() {
         <View style={styles.dateRow}>
           <Pressable accessibilityRole="button" style={styles.dateChip} onPress={() => setPicker('from')}>
             <Text style={[styles.dateText, { color: fromDate ? Colors.primary : Colors.hint }]}>
-              {fromDate ? formatDateDDMMYYYY(fromDate) : 'Select date'}
+              {fromDate ? formatDateDDMMYYYY(fromDate, language) : t('common.selectDate')}
             </Text>
             <Image source={Images.calendar} style={styles.dateIcon} resizeMode="contain" />
           </Pressable>
           <Text style={styles.dateDash}>–</Text>
           <Pressable accessibilityRole="button" style={styles.dateChip} onPress={() => setPicker('to')}>
             <Text style={[styles.dateText, { color: toDate ? Colors.primary : Colors.hint }]}>
-              {toDate ? formatDateDDMMYYYY(toDate) : 'Select date'}
+              {toDate ? formatDateDDMMYYYY(toDate, language) : t('common.selectDate')}
             </Text>
             <Image source={Images.calendar} style={styles.dateIcon} resizeMode="contain" />
           </Pressable>
@@ -174,7 +180,7 @@ export default function DrawListScreen() {
                   onPress={() => setStatusKey(tab.key)}
                 >
                   <Text style={[styles.statusTabText, { color: active ? Colors.primary : Colors.muted }]}>
-                    {tab.label}
+                    {t(tab.labelKey)}
                   </Text>
                 </Pressable>
               );
@@ -182,16 +188,16 @@ export default function DrawListScreen() {
           </View>
         </LinearGradient>
 
-        {results.isLoading ? (
+        {draws.isLoading ? (
           <ListSkeleton rows={4} />
-        ) : results.isError ? (
+        ) : draws.isError ? (
           <ErrorState
-            title="Results unavailable"
-            subtitle="The source did not respond. Keep your cached data and retry."
-            onRetry={() => results.refetch()}
+            title={t('error.resultsUnavailable')}
+            subtitle={t('error.sourceDidNotRespond')}
+            onRetry={() => void draws.refresh()}
           />
         ) : items.length === 0 ? (
-          <EmptyState title="No matching draws" subtitle="No draws match the current filters." />
+          <EmptyState title={t('empty.noMatchingDraws')} subtitle={t('empty.noMatchingDrawsSubtitle')} />
         ) : (
           <View style={styles.grid}>
             {chunkPairs(items).map(([first, second]) => (

@@ -65,31 +65,30 @@ API 层只返回 DTO，页面通过 selector 转为展示模型，避免页面�
 ## 6\. API 接口契约
 
 ```Plain Text
+GET /api/v1/config
+GET /api/v1/home
 GET /api/v1/lotteries
-GET /api/v1/results?page=1&pageSize=20&lotteryCode=ONAM&from=2026-01-01&to=2026-12-31&status=COMPLETE
-GET /api/v1/results/{resultId}
-GET /api/v1/results/{resultId}/source
-POST /api/v1/results/{resultId}/ticket-check
+GET /api/v1/lotteries/{gameKey}
+GET /api/v1/draws?page=1&pageSize=20&gameKey=ONAM&fromDate=2026-01-01&toDate=2026-12-31&statusGroup=FULL
+GET /api/v1/draws/calendar?fromDate=2026-01-01&toDate=2026-12-31
+GET /api/v1/draws/recent?limit=10
+GET /api/v1/draws/today
+GET /api/v1/draws/upcoming?gameKey=ONAM&limit=20
+GET /api/v1/draws/{drawId}
+GET /api/v1/draws/{drawId}/results?expectedRevision=3
+POST /api/v1/tickets/recognize
 ```
 
-通用响应包含 requestId、data 和可选 meta。日期使用 ISO 8601，号码按字符串传输。分页首选 cursor，服务端暂不支持时前端兼容 page 和 pageSize。
+通用响应为 `{code, success, msg, data}`，成功码是字符串 `0000`。请求通过 `Accept-Language` 选择英文 `en`、印地语 `hi`、泰米尔语 `ta` 或 Malayalam `ml`，默认使用英文。日期使用 ISO 8601，号码按字符串传输。分页使用 `page` 和 `pageSize`。
 
-**号码核验请求**
+**号码核验行为**
 
-```Plain Text
-{"tickets":["123456","654321"],"includePrize":true}
-```
-
-**号码核验响应**
-
-```Plain Text
-{"resultId":"result_20261225_001","status":"COMPLETE","items":[{"ticketNumber":"123456","matched":true,"prizeTier":"1st","prizeAmount":"10000000"},{"ticketNumber":"654321","matched":false,"prizeTier":null,"prizeAmount":null}],"unavailableReason":null}
-```
+服务端配置 `serverTicketCheck=false` 时，前端读取 `/draws/{drawId}/results` 的 `entries`，分别按 `FULL` 或 `SUFFIX` 规则在设备端完成号码匹配。`available=false` 时显示未确认状态，不判定为未中奖。票面识别通过 multipart 字段 `image` 调用 `/tickets/recognize`，识别结果需要用户确认。
 
 **错误响应**
 
 ```Plain Text
-{"requestId":"req_xxx","code":"RESULT_NOT_READY","message":"Result is not ready","retryable":true,"details":{"status":"PENDING"}}
+{"code":"0001","success":false,"msg":"Invalid request parameters","data":null}
 ```
 
 前端按 code 做稳定映射，message 只作为兜底文案，不直接展示内部堆栈。
@@ -98,8 +97,8 @@ POST /api/v1/results/{resultId}/ticket-check
 
 ```Plain Text
 export type ResultStatus =
-  | 'PENDING' | 'PARTIAL' | 'COMPLETE' | 'CORRECTED'
-  | 'PARSE_FAILED' | 'UNAVAILABLE';
+  | 'PENDING' | 'PARTIAL' | 'PROVISIONAL' | 'COMPLETE' | 'CORRECTED'
+  | 'PARSE_FAILED' | 'UNAVAILABLE' | 'REVIEWING';
 
 export interface ResultSummary {
   id: string;

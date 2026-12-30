@@ -1,6 +1,7 @@
 import { View, StyleSheet } from 'react-native';
 
 import { Colors, Radius, Space } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
 
 /** 骨架屏基础块（灰块 + 圆角，尺寸由 props 控制）。 */
 export function SkeletonBlock({
@@ -14,11 +15,12 @@ export function SkeletonBlock({
   radius?: number;
   style?: object;
 }) {
+  const { t } = useI18n();
   return (
     <View
       style={[styles.block, { width, height, borderRadius: radius }, style]}
       accessibilityRole="image"
-      accessibilityLabel="Loading"
+      accessibilityLabel={t('common.loading')}
     />
   );
 }

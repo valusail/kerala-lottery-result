@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Platform, View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
 import { UploadedDownArrow } from '@/src/components/UploadedArrows';
+import { Popup } from '@/src/components/Popup';
+import { useI18n } from '@/src/i18n';
 
 interface PageHeaderProps {
   /** 语言文案（默认 English）。点击触发 onLanguagePress。 */
@@ -22,43 +25,79 @@ interface PageHeaderProps {
  * logo 36×36（绿色 K 方块）+ 双行字标（"KERALA" 黑 "LOTTERY" 绿 / "Results" 绿 14/600）；
  * 右侧白色语言胶囊 r14.5 h30（地球 14 + English 12/600 + chevron 14）。
  */
-export function PageHeader({
-  language = 'English',
-  onLanguagePress,
-  withBand,
-  withDivider,
-  withHeaderShadow,
-}: PageHeaderProps) {
+export function PageHeader({ language, onLanguagePress, withBand, withDivider, withHeaderShadow }: PageHeaderProps) {
   const insets = useSafeAreaInsets();
+  const { languageOption, options, setLanguage, t } = useI18n();
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
+  const displayLanguage = language ?? languageOption.nativeLabel;
+  const openLanguagePicker = () => {
+    if (onLanguagePress) onLanguagePress();
+    else setLanguagePickerOpen(true);
+  };
   return (
-    <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
-      {withBand ? <Image source={Images.homeHeaderBand} style={styles.band} resizeMode="cover" /> : null}
-      <View style={[styles.row, withHeaderShadow && styles.headerShadow]}>
-        <View style={styles.brand}>
-          <Image source={Images.logo} style={styles.logo} resizeMode="cover" accessibilityElementsHidden />
-          <View style={styles.wordmark}>
-            <Image
-              source={Images.brandWordmark}
-              style={styles.wordmarkImg}
-              resizeMode="contain"
-              accessibilityElementsHidden
-            />
-            <Text style={styles.results}>Results</Text>
+    <>
+      <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
+        {withBand ? <Image source={Images.homeHeaderBand} style={styles.band} resizeMode="cover" /> : null}
+        <View style={[styles.row, withHeaderShadow && styles.headerShadow]}>
+          <View style={styles.brand}>
+            <Image source={Images.logo} style={styles.logo} resizeMode="cover" accessibilityElementsHidden />
+            <View style={styles.wordmark}>
+              <Image
+                source={Images.brandWordmark}
+                style={styles.wordmarkImg}
+                resizeMode="contain"
+                accessibilityElementsHidden
+              />
+              <Text style={styles.results}>{t('header.results')}</Text>
+            </View>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('language.current', { language: displayLanguage })}
+            style={styles.langPill}
+            onPress={openLanguagePicker}
+          >
+            <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
+            <Text style={styles.langText}>{displayLanguage}</Text>
+            <UploadedDownArrow style={styles.chevron} />
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Language ${language}`}
-          style={styles.langPill}
-          onPress={onLanguagePress}
-        >
-          <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
-          <Text style={styles.langText}>{language}</Text>
-          <UploadedDownArrow style={styles.chevron} />
-        </Pressable>
+        {withDivider ? <View style={styles.divider} /> : null}
       </View>
-      {withDivider ? <View style={styles.divider} /> : null}
-    </View>
+      <Popup
+        visible={languagePickerOpen}
+        onClose={() => setLanguagePickerOpen(false)}
+        title={t('language.pickerTitle')}
+        maxHeight={320}
+        contentStyle={styles.languagePicker}
+      >
+        {(dismiss) => (
+          <View style={styles.languageOptions}>
+            {options.map((option) => {
+              const selected = option.value === languageOption.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  style={[styles.languageOption, selected && styles.languageOptionSelected]}
+                  onPress={() => {
+                    setLanguage(option.value);
+                    dismiss();
+                  }}
+                >
+                  <View style={styles.languageOptionText}>
+                    <Text style={styles.languageOptionNative}>{option.nativeLabel}</Text>
+                    <Text style={styles.languageOptionEnglish}>{option.label}</Text>
+                  </View>
+                  {selected ? <Text style={styles.languageOptionCheck}>✓</Text> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </Popup>
+    </>
   );
 }
 
@@ -148,5 +187,40 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     marginLeft: 6,
+  },
+  languagePicker: {
+    paddingBottom: 8,
+  },
+  languageOptions: {
+    gap: 8,
+  },
+  languageOption: {
+    minHeight: 52,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.background,
+  },
+  languageOptionSelected: {
+    backgroundColor: Colors.surfaceTint,
+  },
+  languageOptionText: {
+    gap: 2,
+  },
+  languageOptionNative: {
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.semibold,
+    color: Colors.text,
+  },
+  languageOptionEnglish: {
+    fontSize: FontSize.xs,
+    color: Colors.muted,
+  },
+  languageOptionCheck: {
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.bold,
+    color: Colors.primary,
   },
 });

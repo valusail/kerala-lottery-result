@@ -7,6 +7,7 @@ import { Images } from '@/src/assets/images';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatINR } from '@/src/utils/format';
+import { useI18n } from '@/src/i18n';
 
 import type { PrizeGroup } from '@/src/api/ts/result';
 
@@ -27,10 +28,10 @@ const GLOW: Record<string, { img: number; h: number }> = {
   third: { img: Images.prizeCardGlow3rd, h: 97 },
 };
 
-function copyNumber(value: string): void {
+function copyNumber(value: string, copiedLabel = 'Copied', unavailableLabel = 'Copy not available'): void {
   Clipboard.setStringAsync(value)
-    .then(() => Toast.show('Copied'))
-    .catch(() => Toast.show('Copy not available'));
+    .then(() => Toast.show(copiedLabel))
+    .catch(() => Toast.show(unavailableLabel));
 }
 
 /**
@@ -47,13 +48,25 @@ export function numberMatchesQuery(n: string, query: string): boolean {
   return (digits.length > 0 && d.endsWith(digits)) || n.toUpperCase().startsWith(prefix);
 }
 
-function Chip({ value, last, gap }: { value: string; last: boolean; gap: number }) {
+function Chip({
+  value,
+  last,
+  gap,
+  copiedLabel,
+  unavailableLabel,
+}: {
+  value: string;
+  last: boolean;
+  gap: number;
+  copiedLabel?: string;
+  unavailableLabel?: string;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Copy ${value}`}
       style={[styles.chip, last ? null : { marginRight: gap }]}
-      onPress={() => copyNumber(value)}
+      onPress={() => copyNumber(value, copiedLabel, unavailableLabel)}
     >
       <Text style={styles.chipText} numberOfLines={1}>
         {value}
@@ -71,6 +84,7 @@ function Chip({ value, last, gap }: { value: string; last: boolean; gap: number 
  * 4th 起：头行 + 12 + 4 位数字芯片(4/行, 行距 6)；长号码 2/行(行距 10)。
  */
 export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: boolean }) {
+  const { t } = useI18n();
   const icon = ICONS[group.tier];
   const glow = GLOW[group.tier];
   /**
@@ -107,7 +121,7 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
 
   const head = isPending ? (
     <View style={styles.head}>
-      <Text style={styles.pendingTitle}>{'Partial · Prize pending'}</Text>
+      <Text style={styles.pendingTitle}>{`${t('status.partial')} · ${t('status.prizePending')}`}</Text>
     </View>
   ) : (
     <View style={styles.head}>
@@ -156,7 +170,9 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
             </View>
           </View>
           {group.region ? <Text style={styles.regionCenter}>{group.region}</Text> : null}
-          {isPending && group.numbers.length === 0 ? <Text style={styles.pending}>Prize pending</Text> : null}
+          {isPending && group.numbers.length === 0 ? (
+            <Text style={styles.pending}>{t('status.prizePending')}</Text>
+          ) : null}
         </>
       ) : group.numbers.length > 0 ? (
         <>
@@ -168,7 +184,7 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
                   accessibilityRole="button"
                   accessibilityLabel={`Copy ${group.numbers[0]}`}
                   style={styles.regionChipPressable}
-                  onPress={() => copyNumber(group.numbers[0])}
+                  onPress={() => copyNumber(group.numbers[0], t('common.copied'), t('common.copyUnavailable'))}
                 >
                   <Text style={styles.chipText}>{group.numbers[0]}</Text>
                 </Pressable>
@@ -187,7 +203,14 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
                         style={[styles.chipSlot, ci !== row.length - 1 ? { marginRight: rowGap } : null]}
                       />
                     ) : (
-                      <Chip key={`${n}-${ci}`} value={n} last={ci === row.length - 1} gap={rowGap} />
+                      <Chip
+                        key={`${n}-${ci}`}
+                        value={n}
+                        last={ci === row.length - 1}
+                        gap={rowGap}
+                        copiedLabel={t('common.copied')}
+                        unavailableLabel={t('common.copyUnavailable')}
+                      />
                     ),
                   )}
                 </View>
@@ -198,7 +221,7 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
       ) : (
         <>
           {head}
-          <Text style={styles.pending}>Prize pending</Text>
+          <Text style={styles.pending}>{t('status.prizePending')}</Text>
         </>
       )}
     </View>
@@ -227,6 +250,7 @@ export function NumberFinder({
   query: string;
   onQueryChange: (v: string) => void;
 }) {
+  const { t } = useI18n();
   const isQuery = query.trim().length > 0;
   /** 命中号码总数（按 numberMatchesQuery 规则，"show the last four digits"）。 */
   const total = useMemo(
@@ -237,22 +261,22 @@ export function NumberFinder({
 
   return (
     <View>
-      <Text style={styles.finderLabel}>Find your number</Text>
+      <Text style={styles.finderLabel}>{t('draw.findYourNumber')}</Text>
       <View style={styles.finderInput}>
         <Image source={Images.icSearch} style={styles.finderIcon} resizeMode="contain" />
         <TextInput
           value={query}
           onChangeText={onQueryChange}
-          placeholder="Series, ticket number or last digits"
+          placeholder={t('draw.numberPlaceholder')}
           placeholderTextColor={Colors.muted}
           autoCapitalize="characters"
           style={isQuery ? styles.finderTextActive : styles.finderText}
-          accessibilityLabel="Find your number"
+          accessibilityLabel={t('draw.findYourNumber')}
         />
         {isQuery ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Clear"
+            accessibilityLabel={t('common.clear')}
             hitSlop={4}
             style={styles.finderClear}
             onPress={() => onQueryChange('')}
@@ -263,8 +287,8 @@ export function NumberFinder({
       </View>
       <Text style={styles.finderHint}>
         {isQuery
-          ? `${total} result${total === 1 ? '' : 's'} · Tap to copy`
-          : `Tap to copy · Prizes ${prizes.length} + show the last four digits`}
+          ? `${t('draw.resultCount', { count: total, suffix: total === 1 ? '' : 's' })} · ${t('draw.tapToCopy')}`
+          : `${t('draw.tapToCopy')} · ${t('draw.prizesCount', { count: prizes.length })}`}
       </Text>
     </View>
   );

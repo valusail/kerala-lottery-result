@@ -4,6 +4,7 @@ import { Images } from '@/src/assets/images';
 import { Colors, FontWeight } from '@/src/theme';
 import { formatDateDDMMYYYY, formatDrawTime, formatWeekday } from '@/src/utils/format';
 import { RESULT_CARD_STATUS } from '@/src/components/StatusBadge';
+import { useI18n } from '@/src/i18n';
 
 import type { LotteryMeta, ResultSummary } from '@/src/api/ts/result';
 
@@ -39,10 +40,12 @@ interface LotteryCardProps {
   statusColorOverride?: string;
 }
 
-function weekLabel(weekday?: number): string {
+function weekLabel(weekday: number | undefined, locale: string): string {
   if (!weekday) return '';
-  const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  return names[(weekday - 1 + 7) % 7];
+  const monday = new Date(Date.UTC(2024, 0, 1));
+  return new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(
+    new Date(monday.getTime() + ((weekday - 1 + 7) % 7) * 86400000),
+  );
 }
 
 /**
@@ -53,12 +56,13 @@ function weekLabel(weekday?: number): string {
  * 宽度随屏宽（父级 flex 双列），高度固定 125。
  */
 export function LotteryCard({ item, meta, onPress, statusLabelOverride, statusColorOverride }: LotteryCardProps) {
+  const { language, t } = useI18n();
   const name = meta?.name ?? item.lotteryName;
   const code = meta?.shortCode ?? item.lotteryCode;
-  const weekday = weekLabel(meta?.drawWeekday) || formatWeekday(item.drawDate);
+  const weekday = weekLabel(meta?.drawWeekday, language) || formatWeekday(item.drawDate, language);
   const timeLabel = formatDrawTime(meta?.drawTime ?? item.drawTime ?? null);
   const defaultStatus = RESULT_CARD_STATUS[item.status] ?? RESULT_CARD_STATUS.PENDING;
-  const statusLabel = statusLabelOverride ?? defaultStatus.label;
+  const statusLabel = statusLabelOverride ?? t(defaultStatus.labelKey);
   const statusColor = statusColorOverride ?? defaultStatus.color;
 
   return (
@@ -106,7 +110,7 @@ export function LotteryCard({ item, meta, onPress, statusLabelOverride, statusCo
         {/* 票条内容（66:4334: 图标 12×12 + 日期 12/600 白，整体水平居中于卡片） */}
         <View style={styles.stripRow}>
           <Image source={Images.planIcon} style={styles.stripIcon} resizeMode="contain" />
-          <Text style={styles.stripText}>{formatDateDDMMYYYY(item.drawDate)}</Text>
+          <Text style={styles.stripText}>{formatDateDDMMYYYY(item.drawDate, language)}</Text>
         </View>
       </View>
     </Pressable>

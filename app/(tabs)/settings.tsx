@@ -8,6 +8,8 @@ import { UploadedRightArrow } from '@/src/components/UploadedArrows';
 import { Switch } from '@/src/components/Switch';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
+import { useConfig } from '@/src/hooks/useConfig';
 
 type Appearance = 'system' | 'light' | 'dark';
 const APPEARANCE_KEY = '@kerala-lottery:appearance';
@@ -15,15 +17,14 @@ const ALERTS_KEY = '@kerala-lottery:draw-alerts';
 
 const APPEARANCE_OPTIONS: Appearance[] = ['system', 'light', 'dark'];
 /** 免责声明（设计 40:3398, 12/400 lh16 #5E6662）。 */
-const DISCLAIMER =
-  'This prototype uses sample Kerala State Lottery resultsfor information only. It is not affiliated with, endorsed by,or operated by the Kerala State Lotteries Department. Itdoes not sell tickets and it does not predict results. Alwaysverify a winning ticket with the official gazette beforeclaiming a prize.';
-
 /**
  * Settings 页（设计 40:3398 switch ON / 40:3790 switch OFF, 页头 40:3451）：
  * 标题 "Settings" 20/700；Alerts 单行独立卡（switch）；Appearance 标题 + 三列分段卡（选中绿字+74 绿线居中）；
  * 官网卡（独立）；About 标题 + Privacy 卡（独立）；版本行 + 免责段落。卡片 351 宽 r12 白底 1px #000@10% 描边。
  */
 export default function SettingsScreen() {
+  const { t } = useI18n();
+  const config = useConfig();
   const [appearance, setAppearance] = useState<Appearance>('system');
   // 40:3398 is the default Settings frame and shows the alert switch enabled.
   const [alertsOn, setAlertsOn] = useState(true);
@@ -48,18 +49,18 @@ export default function SettingsScreen() {
     setAlertsOn(value);
     AsyncStorage.setItem(ALERTS_KEY, value ? '1' : '0').catch(() => undefined);
     // 首版推送渠道（FCM/APNs）随后端联调接入，先持久化用户意愿。
-    Toast.show(value ? 'Draw alerts on — you will be notified when results are published' : 'Draw alerts turned off');
+    Toast.show(value ? t('settings.drawAlertsOnToast') : t('settings.drawAlertsOffToast'));
   };
 
   const openExternal = (url: string) => {
-    Linking.openURL(url).catch(() => Toast.show('Unable to open link'));
+    Linking.openURL(url).catch(() => Toast.show(t('error.unableToOpenLink')));
   };
 
   return (
     <View style={styles.screen}>
       <PageHeader withHeaderShadow />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.title}>{t('settings.title')}</Text>
 
         {/* Draw alerts 独立卡（40:3398: 351×56 r12 白底 1px #000@10%, 行 32 高垂直居中, 铃铛 16×20） */}
         <View style={styles.card}>
@@ -68,16 +69,16 @@ export default function SettingsScreen() {
               <Image source={Images.bell} style={styles.bellIcon} resizeMode="contain" />
             </View>
             <View style={styles.rowInfo}>
-              <Text style={styles.rowLabel}>Draw alerts</Text>
+              <Text style={styles.rowLabel}>{t('settings.drawAlerts')}</Text>
               {/* The Figma sample keeps this supporting copy as "Off" in both switch states. */}
-              <Text style={styles.rowSub}>Off</Text>
+              <Text style={styles.rowSub}>{t('settings.drawAlertsOff')}</Text>
             </View>
-            <Switch value={alertsOn} onValueChange={toggleAlerts} accessibilityLabel="Draw alerts" />
+            <Switch value={alertsOn} onValueChange={toggleAlerts} accessibilityLabel={t('settings.drawAlerts')} />
           </View>
         </View>
 
         {/* Appearance 标题（14/600 黑, 与上卡 14, 与分段卡 12）+ 三列分段卡 */}
-        <Text style={styles.groupTitle}>Appearance</Text>
+        <Text style={styles.groupTitle}>{t('settings.appearance')}</Text>
         <View style={styles.segmentCard}>
           {APPEARANCE_OPTIONS.map((mode) => {
             const isOn = appearance === mode;
@@ -110,34 +111,34 @@ export default function SettingsScreen() {
         <Pressable
           accessibilityRole="button"
           style={[styles.card, styles.officialCard]}
-          onPress={() => openExternal('https://keralalotteries.kerala.gov.in')}
+          onPress={() => openExternal(config.data?.officialUrl ?? 'https://keralalotteries.kerala.gov.in')}
         >
           <View style={styles.row}>
             <View style={styles.iconBox}>
               <Image source={Images.globeWeb} style={styles.iconBoxImg} resizeMode="contain" />
             </View>
             <View style={styles.rowInfo}>
-              <Text style={styles.rowLabel}>Official Kerala Lottery website</Text>
-              <Text style={styles.rowSub}>Verify any result before claiming a prize</Text>
+              <Text style={styles.rowLabel}>{t('settings.officialWebsite')}</Text>
+              <Text style={styles.rowSub}>{t('settings.verifyBeforeClaiming')}</Text>
             </View>
             <UploadedRightArrow style={styles.chevron} />
           </View>
         </Pressable>
 
         {/* About 标题（14/600, 与上卡 14, 与卡 12）+ Privacy 独立卡 */}
-        <Text style={styles.groupTitle}>About</Text>
+        <Text style={styles.groupTitle}>{t('settings.about')}</Text>
         <Pressable
           accessibilityRole="button"
           style={styles.card}
-          onPress={() => Toast.show('Privacy policy coming soon')}
+          onPress={() => Toast.show(t('settings.privacyComingSoon'))}
         >
           <View style={styles.row}>
             <View style={styles.iconBox}>
               <Image source={Images.lock} style={styles.iconBoxImg} resizeMode="contain" />
             </View>
             <View style={styles.rowInfo}>
-              <Text style={styles.rowLabel}>Privacy policy</Text>
-              <Text style={styles.rowSub}>What this app stores and sends</Text>
+              <Text style={styles.rowLabel}>{t('settings.privacy')}</Text>
+              <Text style={styles.rowSub}>{t('settings.privacySubtitle')}</Text>
             </View>
             <UploadedRightArrow style={styles.chevron} />
           </View>
@@ -145,8 +146,8 @@ export default function SettingsScreen() {
 
         {/* 版本说明（40:3398: 版本行 12/400 lh14 + 免责段落 12/400 lh16, 均灰 #5E6662） */}
         <View style={styles.aboutTextBlock}>
-          <Text style={styles.versionLine}>Kerala Lottery Results · Prototype V1.1</Text>
-          <Text style={styles.disclaimerLine}>{DISCLAIMER}</Text>
+          <Text style={styles.versionLine}>{t('settings.version')}</Text>
+          <Text style={styles.disclaimerLine}>{t('settings.disclaimer')}</Text>
         </View>
       </ScrollView>
     </View>

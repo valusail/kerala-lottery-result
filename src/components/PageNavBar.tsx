@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
+import { useI18n } from '@/src/i18n';
 
 /**
  * 二级页（Stack 路由）公共顶部导航（设计 23:890 / 40:3992 / 160:773）：
@@ -30,13 +31,14 @@ export function PageNavBar({
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const isLeft = align === 'left';
   return (
     <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
       <View style={styles.row}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           hitSlop={8}
           style={styles.back}
           onPress={onBack}

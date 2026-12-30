@@ -12,6 +12,7 @@ import { useLotteries } from '@/src/hooks/useLotteries';
 import { Colors, FontWeight } from '@/src/theme';
 import { formatINRCompact, formatDrawTime, todayWeekdayInBusinessTz } from '@/src/utils/format';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useI18n } from '@/src/i18n';
 
 import type { LotteryMeta } from '@/src/api/ts/result';
 
@@ -33,7 +34,8 @@ export default function HistoryScreen() {
   const [category, setCategory] = useState<'weekly' | 'bumper'>('weekly');
   const [introHeight, setIntroHeight] = useState(INITIAL_INTRO_HEIGHT);
   const [pageHeaderHeight, setPageHeaderHeight] = useState(() => Math.max(insets.top, 0) + INITIAL_PAGE_HEADER_HEIGHT);
-  const { data: lotteries, isLoading, isError, refetch } = useLotteries();
+  const { data: lotteries, isLoading, isError, refresh } = useLotteries();
+  const { t, language } = useI18n();
   // The Figma frame uses a fixed Monday sample. Keep live gateway cards date-driven.
   const isMockEnabled = process.env.EXPO_PUBLIC_USE_MOCK === '1';
 
@@ -65,7 +67,7 @@ export default function HistoryScreen() {
               },
             ]}
           >
-            Weekly Draws({weekly.length})
+            {t('draw.weeklyDraws', { count: weekly.length })}
           </Text>
         </CategoryTabPressable>
         {category === 'weekly' ? <View style={styles.tabIndicator} /> : null}
@@ -88,7 +90,7 @@ export default function HistoryScreen() {
               },
             ]}
           >
-            Bumper Draws({bumpers.length})
+            {t('draw.bumperDraws', { count: bumpers.length })}
           </Text>
         </CategoryTabPressable>
         {category === 'bumper' ? <View style={styles.tabIndicator} /> : null}
@@ -110,7 +112,7 @@ export default function HistoryScreen() {
         <RefreshScrollView
           ref={isAndroid ? scrollRef : undefined}
           isActive={isFocused}
-          onRefresh={() => refetch().then(() => undefined)}
+          onRefresh={() => refresh()}
           scrollOffset={scrollY}
           style={isWeb ? undefined : { marginTop: pageHeaderHeight }}
           contentContainerStyle={isWeb ? [styles.content, { paddingTop: pageHeaderHeight }] : styles.content}
@@ -119,8 +121,8 @@ export default function HistoryScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View onLayout={(event) => setIntroHeight(event.nativeEvent.layout.height)} style={styles.intro}>
-            <Text style={styles.title}>Kerala State Lotteries</Text>
-            <Text style={styles.subtitle}>Browse weekly draws and annual bumpers</Text>
+            <Text style={styles.title}>{t('history.title')}</Text>
+            <Text style={styles.subtitle}>{t('history.subtitle')}</Text>
           </View>
 
           {isAndroid ? (
@@ -138,23 +140,26 @@ export default function HistoryScreen() {
               <ListSkeleton rows={3} />
             ) : isError ? (
               <ErrorState
-                title="Unable to load lotteries"
-                subtitle="Check your connection and try again."
-                onRetry={() => refetch()}
+                title={t('draw.loadLotteriesError')}
+                subtitle={t('draw.checkConnection')}
+                onRetry={() => void refresh()}
               />
             ) : active.length === 0 ? (
               <EmptyState
-                title="No lotteries in this category"
-                subtitle={
-                  category === 'weekly'
-                    ? 'Weekly draws are not configured yet.'
-                    : 'Annual bumpers are not configured yet.'
-                }
+                title={t('draw.noLotteries')}
+                subtitle={category === 'weekly' ? t('draw.weeklyNotConfigured') : t('draw.bumperNotConfigured')}
               />
             ) : (
               <View style={styles.cards}>
                 {active.map((meta) => (
-                  <MetaCard key={meta.code} meta={meta} todayWeekday={todayWeekday} useFigmaSample={isMockEnabled} />
+                  <MetaCard
+                    key={meta.code}
+                    meta={meta}
+                    todayWeekday={todayWeekday}
+                    useFigmaSample={isMockEnabled}
+                    language={language}
+                    t={t}
+                  />
                 ))}
               </View>
             )}
@@ -200,16 +205,6 @@ function useAndroidCategoryHeader(distance: number) {
   return { scrollRef, androidHeaderStyle };
 }
 
-const WEEK_NAMES: Record<number, string> = {
-  1: 'Monday',
-  2: 'Tuesday',
-  3: 'Wednesday',
-  4: 'Thursday',
-  5: 'Friday',
-  6: 'Saturday',
-  7: 'Sunday',
-};
-
 /**
  * 彩种卡（40:4149, 351×170 r12 白底 1px #000@10%）：
  * 信息区 10 内边距（40:4151, 331×150）——顶行(星期徽章+星期 左 / 时间或"Draws today"胶囊 右, 24h, 行间距 10)
@@ -220,15 +215,22 @@ function MetaCard({
   meta,
   todayWeekday,
   useFigmaSample,
+  language,
+  t,
 }: {
   meta: LotteryMeta;
   todayWeekday: number;
   useFigmaSample: boolean;
+  language: string;
+  t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const timeLabel = formatDrawTime(meta.drawTime ?? null);
   const isToday = meta.drawWeekday === todayWeekday;
   const sampleName = useFigmaSample && meta.category === 'weekly' ? 'Bhagyathara' : meta.name;
   const sampleMalayalamName = useFigmaSample && meta.category === 'weekly' ? 'ഭാഗ്യതാര' : meta.malayalamName;
+  const weekday = meta.drawWeekday
+    ? new Date(Date.UTC(2024, 0, meta.drawWeekday)).toLocaleDateString(language, { weekday: 'long', timeZone: 'UTC' })
+    : '';
   return (
     <Pressable
       accessibilityRole="button"
@@ -242,12 +244,12 @@ function MetaCard({
               <View style={styles.weekBadge}>
                 <Text style={styles.weekBadgeText}>{meta.shortCode}</Text>
               </View>
-              <Text style={styles.weekName}>{meta.drawWeekday ? WEEK_NAMES[meta.drawWeekday] : ''}</Text>
+              <Text style={styles.weekName}>{weekday}</Text>
             </View>
             {isToday ? (
               <View style={styles.todayPill}>
                 <View style={styles.todayDot} />
-                <Text style={styles.todayText}>Draws today</Text>
+                <Text style={styles.todayText}>{t('draw.drawsToday')}</Text>
               </View>
             ) : timeLabel ? (
               <View style={styles.timePill}>
@@ -266,12 +268,16 @@ function MetaCard({
             <View style={styles.chipRow}>
               {meta.firstPrize ? (
                 <View style={styles.prizeChip}>
-                  <Text style={styles.prizeChipText}>1st Prize · {formatINRCompact(meta.firstPrize)}</Text>
+                  <Text style={styles.prizeChipText}>
+                    {t('draw.firstPrize')} · {formatINRCompact(meta.firstPrize)}
+                  </Text>
                 </View>
               ) : null}
               {meta.ticketPrice ? (
                 <View style={styles.ticketChip}>
-                  <Text style={styles.ticketChipText}>Ticket {formatINRCompact(meta.ticketPrice)}</Text>
+                  <Text style={styles.ticketChipText}>
+                    {t('draw.ticket', { amount: formatINRCompact(meta.ticketPrice) })}
+                  </Text>
                 </View>
               ) : null}
             </View>
@@ -282,11 +288,11 @@ function MetaCard({
 
         <View style={styles.cardBottomRow}>
           <Text style={styles.bottomMeta}>
-            {meta.category === 'weekly' ? 'Weekly Draw' : 'Bumper Draw'}
+            {meta.category === 'weekly' ? t('draw.weeklyDraw') : t('draw.bumperDraw')}
             {timeLabel ? ` · ${timeLabel}` : ''}
           </Text>
           <Text style={styles.viewDetails}>
-            View Details <Text style={styles.chevron}>›</Text>
+            {t('draw.viewDetails')} <Text style={styles.chevron}>›</Text>
           </Text>
         </View>
       </View>
