@@ -460,10 +460,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     marginRight: 4,
   },
+  /* 固定高 24 胶囊内垂直居中：Android 默认 includeFontPadding 会把字顶偏下（weekBadgeText 同口径） */
   todayText: {
     fontSize: 12,
     lineHeight: 11,
     color: Colors.primary,
+    includeFontPadding: false,
   },
   /* 非当日时间胶囊（40:4186: 灰 #5F5F5F@9% r12，12/400 lh11 #5E6662） */
   timePill: {
@@ -477,6 +479,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 11,
     color: Colors.muted,
+    /* 固定高 24 胶囊内垂直居中：Android 默认 includeFontPadding 会把字顶偏下 */
+    includeFontPadding: false,
   },
   /* 名称区（40:4162: 名称列(20/700 lh24 + 马拉雅拉姆 12/400 间距 8) + 双胶囊行(40:4166, 左对齐, 间距 6)，行间距 8，整体 78h） */
   cardMid: {},

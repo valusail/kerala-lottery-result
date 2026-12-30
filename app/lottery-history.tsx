@@ -148,11 +148,11 @@ export default function LotteryHistoryScreen() {
               <Image source={Images.historyGoldBg} style={styles.goldCardImage} resizeMode="stretch" />
             </View>
             <View style={styles.goldContent}>
-              <View>
+              <View style={styles.goldCol}>
                 <Text style={styles.goldKicker}>{t('draw.firstPrize')}</Text>
                 <Text style={styles.goldValue}>{meta?.firstPrize ? formatINRCompact(meta.firstPrize) : '—'}</Text>
               </View>
-              <View>
+              <View style={styles.goldCol}>
                 <Text style={styles.goldTime}>{meta?.drawTime ? `${formatDrawTime(meta.drawTime)} IST` : ''}</Text>
                 <Text style={styles.goldTicket}>
                   {meta?.ticketPrice ? t('draw.ticket', { amount: formatINR(meta.ticketPrice) }) : ''}
@@ -329,29 +329,45 @@ const styles = StyleSheet.create({
     top: 17,
     bottom: 17,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
   },
+  /* 金卡文字列（40:4080：内容区 46 高，左列 kicker+金额 / 右列 时间+票价） */
+  /* 列高 46 + space-between：左列 kicker 顶/金额 底，右列 时间 顶/票价 底，与设计稿一致；
+     列内间距（金额 mt12、票价 mt13）保留，多余自由空间由 space-between 分配 */
+  goldCol: {
+    height: 46,
+    justifyContent: 'space-between',
+  },
+  /* 固定高内容区内 Android 默认 includeFontPadding 会把字顶偏下（weekBadgeText 同口径）；
+     lineHeight 逐字段取 DSL 原始值（40:4080: kicker 14 / 金额 14 / 时间 11 / 票价 14） */
   goldKicker: {
     fontSize: FontSize.sm,
+    lineHeight: 14,
     color: Colors.text,
+    includeFontPadding: false,
   },
   goldValue: {
     marginTop: 12,
     fontSize: FontSize.xl,
+    lineHeight: 14,
     color: Colors.text,
+    includeFontPadding: false,
   },
   goldTime: {
     fontSize: FontSize.sm,
+    lineHeight: 11,
     color: Colors.muted,
     textAlign: 'right',
+    includeFontPadding: false,
   },
   goldTicket: {
     marginTop: 13,
     fontSize: FontSize.sm,
+    lineHeight: 14,
     fontWeight: '800',
     color: Colors.text,
     textAlign: 'right',
+    includeFontPadding: false,
   },
   /* 搜索框（40:4074: 白底 r10 + 1px #000@10% 描边） */
   search: {
@@ -455,10 +471,12 @@ const styles = StyleSheet.create({
     height: 14,
     marginRight: 4,
   },
+  /* 固定高 24 pill 内垂直居中：Android 默认 includeFontPadding 会把字顶偏下（TodayDrawCard 同口径） */
   trophyPillText: {
     fontSize: FontSize.sm,
     fontWeight: FontWeight.medium,
     color: Colors.goldText,
+    includeFontPadding: false,
   },
   prizeRowSpacer: {
     flex: 1,
@@ -481,6 +499,8 @@ const styles = StyleSheet.create({
   copyPillText: {
     fontSize: FontSize.sm,
     color: Colors.primary,
+    /* 固定高 24 pill 内垂直居中：Android 默认 includeFontPadding 会把字顶偏下 */
+    includeFontPadding: false,
   },
   prizeNumber: {
     fontSize: FontSize.xl,

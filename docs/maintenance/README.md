@@ -1,5 +1,28 @@
 # 项目维护
 
+### 2026-12-30 修复单彩种历史页 pill 文字 Android 下沉
+
+**目标与风险**
+
+用户反馈合并后 lottery-history 页「1st Prize」徽章与「Copy」胶囊内文字垂直偏下，与设计稿 40:3993 不一致。排查各分支样式常量一致（`feature_release`/`scf` 分支 diff 为空），根因是 Android 字体度量：项目既定口径为「固定高 24 pill 内垂直居中须关 `includeFontPadding`」（`TodayDrawCard.tsx:213`、`PrizeTierCard.tsx:427` 注释同款），lottery-history 两个 pill 文字漏加。
+
+**实际改动**
+
+- `app/lottery-history.tsx`：`trophyPillText`、`copyPillText` 增加 `includeFontPadding: false`（仅 Android 生效，Web 忽略），与 `TodayDrawCard`/`PrizeTierCard` 既有口径对齐。
+- `app/lottery-history.tsx` 金色概览卡：按 40:4080 DSL 原始字段补 `lineHeight`（kicker 14 / 金额 14 / 时间 11 / 票价 14，金额 fs20 而 lineHeight 仅 14，不能按文字框高 20 估），并加 `includeFontPadding: false`；两列挂 `goldCol`（46 高 + space-between），左列 kicker 顶/金额 底、右列 时间 顶/票价 底，与设计稿内容区 17..63 逐字段对齐（此前无显式行高，Web 上 20 号字 normal 行高 ~24 把列撑高、金额溢出内容区贴卡底）。
+- `app/(tabs)/history.tsx`：Lotteries 标签「Draws today」绿胶囊 `todayText` 与灰时间胶囊 `timeText` 增加 `includeFontPadding: false`（用户红框圈出 DL 卡同症状；`weekBadgeText` 本就有该属性，按个例漏修）。
+
+**验证结果**
+
+- `pnpm typecheck` 通过；`pnpm lint` 仅 2 个既有 warning（均在 `LanguageBubble.tsx`，与本次无关）。
+- Web 8096 实测（DHANALEKSHMI，84 Draws 有开奖数据）：金色卡四文字 80 高卡内 `1st Prize top=17`、`₹1 Crore bottom=63`、`3:00 PM IST top=17`、`Ticket ₹50 bottom=63`，与 40:4080 内容区 17..63 逐字段吻合；Lotteries「Draws today」胶囊 `topGap=7/bottomGap=7` 居中；结果卡 1st Prize / Copy pill `topGap=5/bottomGap=5` 对称。
+- Android 端：`includeFontPadding` 为 Android 专有度量，Web 忽略，浏览器无法实质验证该属性效果；按用户口径本轮不打包 APK，装机截图复核留待需要时执行。
+- 用户 Android 截图中仅首卡（BT-86）pill 文字贴底、后续卡片居中；若装机复核仍偏，需按「首卡数据态布局差异」排查。
+
+**遗留问题**
+
+- Android 装机截图复核未执行（用户口径先不打包 APK）；金色概览卡与 Lotteries 胶囊文字是否随修复居中待装机确认。
+
 ### 2026-12-30 单彩种历史页滚动体验对齐 orders
 
 **目标与风险**
