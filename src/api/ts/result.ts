@@ -118,6 +118,8 @@ export interface LotteryMeta {
   category: 'weekly' | 'bumper';
   /** 开奖星期（1=周一…7=周日），bumper 可为空。 */
   drawWeekday?: number;
+  /** 特别彩参考月份（1-12），周彩可为空。 */
+  drawMonth?: number;
   /** 开奖时间 `HH:mm`（IST 业务时区）。 */
   drawTime?: string;
   /** 一等奖金额（字符串）。 */
