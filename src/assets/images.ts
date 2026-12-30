@@ -24,6 +24,8 @@ export const Images = {
   calendar: require('@/assets/images/ic-calendar.png'),
   /** Search 页 Check 按钮旁的重置图标。 */
   refresh: require('@/assets/images/ic-refresh.png'),
+  /** 与 orders 页面一致的下拉刷新指示器。 */
+  homeRefresh: require('@/assets/images/home-refresh.png'),
   /** 设置页 Language 行的地球图标。 */
   globe: require('@/assets/images/ic-globe.png'),
   /** 设置页 Privacy policy 行的锁图标。 */

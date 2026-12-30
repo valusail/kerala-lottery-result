@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ComponentRef } from 'react';
 import { View, Text, TextInput, Pressable, Image, ScrollView, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
 
 import { Images } from '@/src/assets/images';
 import { PageHeader } from '@/src/components/PageHeader';
@@ -13,11 +14,19 @@ import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import {
   formatDateDDMMYYYY,
   formatYearSlashMonthSlashDay,
+  formatINR,
   todayInBusinessTz,
   isValidTicketInput,
 } from '@/src/utils/format';
 
-import type { LotteryMeta, ResultStatus } from '@/src/api/ts/result';
+import type { LotteryMeta, ResultStatus, ResultSummary, TicketCheckResponse } from '@/src/api/ts/result';
+
+type TicketCheckOutcome = {
+  target: ResultSummary;
+  ticketNumber: string;
+  response: TicketCheckResponse | null;
+  unavailableReason: string | null;
+};
 
 /** 绿色渐变 Select Draw 票卡（设计 13:1665, 151×62 r11, #087D51→#075B49 斜向；
  * 右侧撕票竖虚线（白 4,4 @30%）+ 上下两个 #D9D9D9 小圆；code 金/白圆片 26×26。 */
@@ -77,6 +86,69 @@ function DrawCard({
   );
 }
 
+function TicketCheckOutcomeView({
+  outcome,
+  onAnother,
+  onViewDetail,
+  onHome,
+}: {
+  outcome: TicketCheckOutcome;
+  onAnother: () => void;
+  onViewDetail: () => void;
+  onHome: () => void;
+}) {
+  const matched = outcome.response?.items.filter((item) => item.matched) ?? [];
+  const isUnconfirmed =
+    outcome.response === null ||
+    Boolean(outcome.unavailableReason) ||
+    ['PENDING', 'PARTIAL', 'UNAVAILABLE', 'PARSE_FAILED'].includes(outcome.response.status);
+  const title = isUnconfirmed ? 'Unconfirmed' : matched.length > 0 ? 'Congratulations!' : 'No Prize Found';
+  const note = isUnconfirmed
+    ? (outcome.unavailableReason ?? 'Please wait for the complete result.')
+    : matched.length > 0
+      ? 'This ticket matches a published prize in this draw.'
+      : 'This number is not in the published result for this draw.';
+
+  return (
+    <View style={styles.outcomeWrap}>
+      <Text style={styles.outcomeEyebrow}>RESULT</Text>
+      <View style={styles.outcomeCard}>
+        <Text style={styles.outcomeTitle}>{title}</Text>
+        {matched.length > 0 ? <Text style={styles.outcomeLead}>This ticket won a prize.</Text> : null}
+        {matched.map((item) => (
+          <View key={`${item.ticketNumber}-${item.prizeTier ?? 'prize'}`} style={styles.outcomePrizeRow}>
+            <Text style={styles.outcomePrizeTier}>{item.prizeTier ?? 'Prize'}</Text>
+            <Text style={styles.outcomePrizeAmount}>{formatINR(item.prizeAmount)}</Text>
+          </View>
+        ))}
+        <Text style={styles.outcomeTicket}>{outcome.ticketNumber}</Text>
+        <Text style={styles.outcomeNote}>{note}</Text>
+        <View style={styles.outcomeStamp}>
+          <View style={styles.outcomeStampText}>
+            <Text style={styles.outcomeDrawName}>{outcome.target.lotteryName}</Text>
+            <Text style={styles.outcomeDrawDate}>{formatDateDDMMYYYY(outcome.target.drawDate)}</Text>
+          </View>
+          <Text style={styles.outcomeDrawNo}>{outcome.target.drawNo}</Text>
+        </View>
+      </View>
+      <Pressable accessibilityRole="button" style={styles.outcomePrimary} onPress={onAnother}>
+        <Text style={styles.outcomePrimaryText}>Check Another Ticket</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" style={styles.outcomeSecondary} onPress={onViewDetail}>
+        <Text style={styles.outcomeSecondaryText}>View Full Result</Text>
+      </Pressable>
+      <View style={styles.outcomeLinks}>
+        <Pressable accessibilityRole="button" onPress={onHome}>
+          <Text style={styles.outcomeLinkText}>Back to Home</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.outcomeNotice}>
+        Always confirm a winning ticket with the official Kerala Lottery result before claiming a prize.
+      </Text>
+    </View>
+  );
+}
+
 /** Search 页（设计 13:1192）：白大卡 r12 内 票号输入 → 日期行(Reset) → Check 按钮行(刷新) → OR → Select Draw 绿票卡。 */
 export default function CheckScreen() {
   const [ticket, setTicket] = useState('');
@@ -84,6 +156,8 @@ export default function CheckScreen() {
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [selectedLotteryCode, setSelectedLotteryCode] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [outcome, setOutcome] = useState<TicketCheckOutcome | null>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const { data: lotteries } = useLotteries();
 
@@ -96,6 +170,11 @@ export default function CheckScreen() {
     }
   }, [lotteries]);
 
+  useEffect(() => {
+    if (!outcome) return;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
+  }, [outcome]);
+
   const normalized = ticket.trim().toUpperCase();
   const canCheck = isValidTicketInput(normalized) && drawDate !== null && !checking;
   /** 输入非空且不满足校验（设计 26:1650 Notice + 26:1497 输入框红描边） */
@@ -107,11 +186,18 @@ export default function CheckScreen() {
     setTicket('');
     setDrawDate(todayInBusinessTz());
     setSelectedLotteryCode(null);
+    setOutcome(null);
+  };
+
+  const checkAnotherTicket = () => {
+    setTicket('');
+    setOutcome(null);
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
   };
 
   const onCheck = async () => {
     if (!canCheck || drawDate === null) return;
-    const numbers = normalized.split(/\s+/).filter(Boolean);
+    const numbers = [normalized];
     setChecking(true);
     Toast.loading('Checking…');
     try {
@@ -127,19 +213,22 @@ export default function CheckScreen() {
       const notReady: ResultStatus[] = ['PENDING', 'UNAVAILABLE', 'PARSE_FAILED'];
       if (notReady.includes(target.status)) {
         Toast.hide();
-        Toast.show('Result is not ready yet');
+        setOutcome({
+          target,
+          ticketNumber: normalized,
+          response: null,
+          unavailableReason: 'Please wait for the complete result.',
+        });
         return;
       }
       const res = await fetchTicketCheckApi(target.id, numbers);
       Toast.hide();
-      if (res.unavailableReason) {
-        Toast.show(res.unavailableReason);
-        return;
-      }
-      const matched = res.items.filter((i) => i.matched);
-      Toast.show(
-        matched.length > 0 ? `Matched ${matched.length} prize(s) in ${target.lotteryName}` : 'No match for this draw',
-      );
+      setOutcome({
+        target,
+        ticketNumber: normalized,
+        response: res,
+        unavailableReason: res.unavailableReason,
+      });
     } catch {
       Toast.hide();
       Toast.show('Unable to check ticket');
@@ -151,109 +240,129 @@ export default function CheckScreen() {
   return (
     <View style={styles.screen}>
       <PageHeader withDivider />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.titleBlock}>
-          <Text style={styles.title}>Search</Text>
-          <Text style={styles.subtitle}>Check a single ticket against Kerala lottery results by date or draw.</Text>
-        </View>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {outcome ? (
+          <TicketCheckOutcomeView
+            outcome={outcome}
+            onAnother={checkAnotherTicket}
+            onViewDetail={() =>
+              router.navigate({ pathname: '/draw-detail', params: { id: outcome.target.id, from: 'check' } })
+            }
+            onHome={() => {
+              setOutcome(null);
+              router.navigate('/');
+            }}
+          />
+        ) : (
+          <>
+            <View style={styles.titleBlock}>
+              <Text style={styles.title}>Search</Text>
+              <Text style={styles.subtitle}>Check a single ticket against Kerala lottery results by date or draw.</Text>
+            </View>
 
-        {/* Notice 提示卡（设计 26:1650: 351×58 r12，底 #EB3E3E@13% + 描边 #EB3E3E 0.5，
+            {/* Notice 提示卡（设计 26:1650: 351×58 r12，底 #EB3E3E@13% + 描边 #EB3E3E 0.5，
             图标 16×16 @(10,21)，文字 Inter/Medium 14 #EB3E3E @(38,9) 宽 286 两行） */}
-        {showHint ? (
-          <View style={styles.notice}>
-            <Image
-              source={Images.icWarning}
-              style={styles.noticeIcon}
-              resizeMode="contain"
-              accessibilityElementsHidden
-            />
-            <Text style={styles.noticeText}>
-              Please enter at least 4 digits to search(e.g.
-              {'\n'}
-              6935,BT 236935)
-            </Text>
-          </View>
-        ) : null}
-
-        <View style={styles.card}>
-          {/* 票号输入行（13:1607: 输入 273×44 #F2F2F2 r10 + 相机钮 44×44 #E8F3EB r10；
-              校验不通过时输入框红描边 #EB3E3E 1px（设计 26:1497）） */}
-          <Text style={styles.label}>Ticket Number</Text>
-          <View style={styles.ticketRow}>
-            <TextInput
-              value={ticket}
-              onChangeText={setTicket}
-              placeholder="BJ 834015"
-              placeholderTextColor={Colors.muted}
-              autoCapitalize="characters"
-              style={[styles.input, showHint && styles.inputError]}
-              accessibilityLabel="Ticket number"
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Scan ticket with camera"
-              style={styles.sqBtn}
-              onPress={() => Toast.show('OCR scanning is coming soon')}
-            >
-              <Image source={Images.camera} style={styles.sqIcon} resizeMode="contain" />
-            </Pressable>
-          </View>
-
-          {/* 日期行（13:1605: 灰条 327×44，日期 14/400 左 + 日历图标 + Reset 14/700 主色） */}
-          <Text style={styles.label}>Draw Date(Mandatory)</Text>
-          <View style={styles.dateRow}>
-            <Pressable accessibilityRole="button" style={styles.dateRowOpen} onPress={() => setDatePickerOpen(true)}>
-              <Text style={styles.dateText}>{dateLabel}</Text>
-              <View style={styles.dateTail}>
-                <Image source={Images.calendarThree} style={styles.dateIcon} resizeMode="contain" />
+            {showHint ? (
+              <View style={styles.notice}>
+                <Image
+                  source={Images.icWarning}
+                  style={styles.noticeIcon}
+                  resizeMode="contain"
+                  accessibilityElementsHidden
+                />
+                <Text style={styles.noticeText}>
+                  Please enter at least 4 digits to search(e.g.
+                  {'\n'}
+                  6935,BT 236935)
+                </Text>
               </View>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={reset} style={styles.resetPad}>
-              <Text style={styles.resetText}>Reset</Text>
-            </Pressable>
-          </View>
+            ) : null}
 
-          {/* Check 按钮行（13:1610: 绿钮 273×44 #008365 r10 "Check Winning Ticket" 16/600 + 刷新钮 44×44） */}
-          <View style={styles.checkRow}>
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.checkBtn, !canCheck && styles.checkBtnOff]}
-              onPress={onCheck}
-              disabled={!canCheck}
-            >
-              <Text style={styles.checkBtnText}>Check Winning Ticket</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" style={styles.sqBtn} onPress={reset}>
-              <Image source={Images.refresh} style={styles.sqIcon} resizeMode="contain" />
-            </Pressable>
-          </View>
+            <View style={styles.card}>
+              {/* 票号输入行（13:1607: 输入 273×44 #F2F2F2 r10 + 相机钮 44×44 #E8F3EB r10；
+              校验不通过时输入框红描边 #EB3E3E 1px（设计 26:1497）） */}
+              <Text style={styles.label}>Ticket Number</Text>
+              <View style={styles.ticketRow}>
+                <TextInput
+                  value={ticket}
+                  onChangeText={setTicket}
+                  placeholder="BJ 834015"
+                  placeholderTextColor={Colors.muted}
+                  autoCapitalize="characters"
+                  style={[styles.input, showHint && styles.inputError]}
+                  accessibilityLabel="Ticket number"
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan ticket with camera"
+                  style={styles.sqBtn}
+                  onPress={() => Toast.show('OCR scanning is coming soon')}
+                >
+                  <Image source={Images.camera} style={styles.sqIcon} resizeMode="contain" />
+                </Pressable>
+              </View>
 
-          {/* OR 分割线（13:1633: 两侧 hairline 灰线 + 中间 OR 12/400 灰） */}
-          <View style={styles.orDivider}>
-            <View style={styles.orLine} />
-            <Text style={styles.orText}>OR</Text>
-            <View style={styles.orLine} />
-          </View>
+              {/* 日期行（13:1605: 灰条 327×44，日期 14/400 左 + 日历图标 + Reset 14/700 主色） */}
+              <Text style={styles.label}>Draw Date(Mandatory)</Text>
+              <View style={styles.dateRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.dateRowOpen}
+                  onPress={() => setDatePickerOpen(true)}
+                >
+                  <Text style={styles.dateText}>{dateLabel}</Text>
+                  <View style={styles.dateTail}>
+                    <Image source={Images.calendarThree} style={styles.dateIcon} resizeMode="contain" />
+                  </View>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={reset} style={styles.resetPad}>
+                  <Text style={styles.resetText}>Reset</Text>
+                </Pressable>
+              </View>
 
-          {/* Select Draw：绿色渐变票卡横向滚动（13:1723, 卡 151×62 间距 ~10） */}
-          <Text style={styles.label}>Select Draw</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.drawRow}>
-            {(lotteries ?? []).map((meta) => (
-              <DrawCard
-                key={meta.code}
-                meta={meta}
-                dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : 'Select a date'}
-                selected={selectedLotteryCode === meta.code}
-                onPress={() => setSelectedLotteryCode(selectedLotteryCode === meta.code ? null : meta.code)}
-              />
-            ))}
-          </ScrollView>
-        </View>
+              {/* Check 按钮行（13:1610: 绿钮 273×44 #008365 r10 "Check Winning Ticket" 16/600 + 刷新钮 44×44） */}
+              <View style={styles.checkRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={[styles.checkBtn, !canCheck && styles.checkBtnOff]}
+                  onPress={onCheck}
+                  disabled={!canCheck}
+                >
+                  <Text style={styles.checkBtnText}>Check Winning Ticket</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" style={styles.sqBtn} onPress={reset}>
+                  <Image source={Images.refresh} style={styles.sqIcon} resizeMode="contain" />
+                </Pressable>
+              </View>
 
-        {/* P2 低干扰广告位（APNIC 351×50，设计 26:1561），AD 角标贴右上，左右 12 边距（父容器） */}
-        <View style={styles.adSlot}>
-          <AdCard image={Images.searchAdApnic} ratio={351 / 50} badgeAlign="right" onPress={() => undefined} />
-        </View>
+              {/* OR 分割线（13:1633: 两侧 hairline 灰线 + 中间 OR 12/400 灰） */}
+              <View style={styles.orDivider}>
+                <View style={styles.orLine} />
+                <Text style={styles.orText}>OR</Text>
+                <View style={styles.orLine} />
+              </View>
+
+              {/* Select Draw：绿色渐变票卡横向滚动（13:1723, 卡 151×62 间距 ~10） */}
+              <Text style={styles.label}>Select Draw</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.drawRow}>
+                {(lotteries ?? []).map((meta) => (
+                  <DrawCard
+                    key={meta.code}
+                    meta={meta}
+                    dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : 'Select a date'}
+                    selected={selectedLotteryCode === meta.code}
+                    onPress={() => setSelectedLotteryCode(selectedLotteryCode === meta.code ? null : meta.code)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+
+            {/* P2 低干扰广告位（APNIC 351×50，设计 26:1561），AD 角标贴右上，左右 12 边距（父容器） */}
+            <View style={styles.adSlot}>
+              <AdCard image={Images.searchAdApnic} ratio={351 / 50} badgeAlign="right" onPress={() => undefined} />
+            </View>
+          </>
+        )}
       </ScrollView>
 
       <TimeFilterPicker
@@ -508,5 +617,141 @@ const styles = StyleSheet.create({
   drawCodeText: {
     fontSize: 12,
     fontWeight: FontWeight.semibold,
+  },
+  outcomeWrap: {
+    marginHorizontal: Space.x6,
+  },
+  outcomeEyebrow: {
+    fontSize: FontSize.xs,
+    fontWeight: FontWeight.bold,
+    letterSpacing: 1.2,
+    color: Colors.muted,
+    marginBottom: Space.x4,
+  },
+  outcomeCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.strokeSoft,
+    padding: Space.x6,
+  },
+  outcomeTitle: {
+    fontSize: FontSize.xxl,
+    lineHeight: 30,
+    fontWeight: FontWeight.bold,
+    color: Colors.text,
+  },
+  outcomeLead: {
+    marginTop: Space.x3,
+    fontSize: FontSize.sm,
+    color: Colors.muted,
+  },
+  outcomePrizeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: Space.x4,
+    paddingVertical: Space.x3,
+    paddingHorizontal: Space.x4,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surfaceTint,
+  },
+  outcomePrizeTier: {
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
+    color: Colors.text,
+  },
+  outcomePrizeAmount: {
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.bold,
+    color: Colors.primary,
+  },
+  outcomeTicket: {
+    marginTop: Space.x6,
+    paddingVertical: Space.x4,
+    textAlign: 'center',
+    borderRadius: Radius.md,
+    backgroundColor: Colors.surfaceAlt,
+    color: Colors.primary,
+    fontSize: FontSize.xl,
+    fontWeight: FontWeight.bold,
+    letterSpacing: 1,
+  },
+  outcomeNote: {
+    marginTop: Space.x4,
+    fontSize: FontSize.sm,
+    lineHeight: 18,
+    color: Colors.muted,
+  },
+  outcomeStamp: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    marginTop: Space.x6,
+    paddingTop: Space.x4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  outcomeStampText: {
+    flex: 1,
+  },
+  outcomeDrawName: {
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
+    color: Colors.text,
+  },
+  outcomeDrawDate: {
+    marginTop: 2,
+    fontSize: FontSize.xs,
+    color: Colors.muted,
+  },
+  outcomeDrawNo: {
+    marginLeft: Space.x4,
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.bold,
+    color: Colors.primary,
+  },
+  outcomePrimary: {
+    height: 44,
+    marginTop: Space.x6,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+  },
+  outcomePrimaryText: {
+    color: Colors.white,
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+  },
+  outcomeSecondary: {
+    height: 44,
+    marginTop: Space.x4,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outcomeSecondaryText: {
+    color: Colors.primary,
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+  },
+  outcomeLinks: {
+    alignItems: 'center',
+    marginTop: Space.x6,
+  },
+  outcomeLinkText: {
+    color: Colors.primary,
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
+  },
+  outcomeNotice: {
+    marginTop: Space.x6,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+    textAlign: 'center',
+    color: Colors.muted,
   },
 });

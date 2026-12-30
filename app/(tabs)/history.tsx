@@ -1,19 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import {
-  Animated as NativeAnimated,
-  Platform,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  RefreshControl,
-  StyleSheet,
-} from 'react-native';
-import { router } from 'expo-router';
+import { Animated as NativeAnimated, Platform, View, Text, Pressable, StyleSheet } from 'react-native';
+import { router, useIsFocused } from 'expo-router';
+import Animated, { useSharedValue } from 'react-native-reanimated';
+import { GestureHandlerRootView, Pressable as GesturePressable } from 'react-native-gesture-handler';
 
 import { PageHeader } from '@/src/components/PageHeader';
 import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
+import { RefreshScrollView } from '@/src/components/RefreshScrollView';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { Colors, FontWeight } from '@/src/theme';
 import { formatINRCompact, formatDrawTime, todayWeekdayInBusinessTz } from '@/src/utils/format';
@@ -24,6 +18,7 @@ import type { LotteryMeta } from '@/src/api/ts/result';
 const CATEGORY_HEADER_HEIGHT = 44;
 const INITIAL_INTRO_HEIGHT = 15 + 20 + 10 + 14 + 14;
 const INITIAL_PAGE_HEADER_HEIGHT = 60;
+const CategoryTabPressable = Platform.OS === 'android' ? GesturePressable : Pressable;
 
 /**
  * Lotteries tab：彩种中心（设计 40:4138）。
@@ -33,10 +28,12 @@ const INITIAL_PAGE_HEADER_HEIGHT = 60;
  */
 export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
+  const scrollY = useSharedValue(0);
   const [category, setCategory] = useState<'weekly' | 'bumper'>('weekly');
   const [introHeight, setIntroHeight] = useState(INITIAL_INTRO_HEIGHT);
   const [pageHeaderHeight, setPageHeaderHeight] = useState(() => Math.max(insets.top, 0) + INITIAL_PAGE_HEADER_HEIGHT);
-  const { data: lotteries, isLoading, isError, refetch, isRefetching } = useLotteries();
+  const { data: lotteries, isLoading, isError, refetch } = useLotteries();
   // The Figma frame uses a fixed Monday sample. Keep live gateway cards date-driven.
   const isMockEnabled = process.env.EXPO_PUBLIC_USE_MOCK === '1';
 
@@ -51,13 +48,15 @@ export default function HistoryScreen() {
   const categoryTabsContent = () => (
     <View style={styles.categoryTabs}>
       <View style={styles.categoryTab}>
-        <Pressable
+        <CategoryTabPressable
           accessibilityRole="tab"
           accessibilityState={{ selected: category === 'weekly' }}
           style={styles.tabBtn}
           onPress={() => setCategory('weekly')}
         >
           <Text
+            numberOfLines={1}
+            pointerEvents={isAndroid ? 'none' : 'auto'}
             style={[
               styles.tabText,
               {
@@ -68,17 +67,19 @@ export default function HistoryScreen() {
           >
             Weekly Draws({weekly.length})
           </Text>
-        </Pressable>
+        </CategoryTabPressable>
         {category === 'weekly' ? <View style={styles.tabIndicator} /> : null}
       </View>
       <View style={styles.categoryTab}>
-        <Pressable
+        <CategoryTabPressable
           accessibilityRole="tab"
           accessibilityState={{ selected: category === 'bumper' }}
           style={styles.tabBtn}
           onPress={() => setCategory('bumper')}
         >
           <Text
+            numberOfLines={1}
+            pointerEvents={isAndroid ? 'none' : 'auto'}
             style={[
               styles.tabText,
               {
@@ -89,7 +90,7 @@ export default function HistoryScreen() {
           >
             Bumper Draws({bumpers.length})
           </Text>
-        </Pressable>
+        </CategoryTabPressable>
         {category === 'bumper' ? <View style={styles.tabIndicator} /> : null}
       </View>
     </View>
@@ -97,74 +98,84 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* 设计 40:4138 页头为 0/1 r2 #000@10% 投影（40:4266），非 1px 灰线 */}
-      <View onLayout={(event) => setPageHeaderHeight(event.nativeEvent.layout.height)}>
-        <PageHeader withHeaderShadow />
-      </View>
-      <ScrollView
-        ref={isAndroid ? scrollRef : undefined}
-        contentContainerStyle={styles.content}
-        stickyHeaderIndices={Platform.OS === 'ios' ? [1] : undefined}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => refetch().then(() => undefined)}
-            tintColor={Colors.primary}
-          />
-        }
-      >
-        <View onLayout={(event) => setIntroHeight(event.nativeEvent.layout.height)} style={styles.intro}>
-          <Text style={styles.title}>Kerala State Lotteries</Text>
-          <Text style={styles.subtitle}>Browse weekly draws and annual bumpers</Text>
+      <GestureHandlerRootView style={styles.viewport}>
+        {/* 设计 40:4138 页头为 0/1 r2 #000@10% 投影（40:4266），非 1px 灰线 */}
+        <View
+          onLayout={(event) => setPageHeaderHeight(event.nativeEvent.layout.height)}
+          pointerEvents="box-none"
+          style={styles.pageHeader}
+        >
+          <PageHeader withHeaderShadow />
         </View>
+        <RefreshScrollView
+          ref={isAndroid ? scrollRef : undefined}
+          isActive={isFocused}
+          onRefresh={() => refetch().then(() => undefined)}
+          scrollOffset={scrollY}
+          style={isWeb ? undefined : { marginTop: pageHeaderHeight }}
+          contentContainerStyle={isWeb ? [styles.content, { paddingTop: pageHeaderHeight }] : styles.content}
+          stickyHeaderIndices={Platform.OS === 'ios' ? [1] : undefined}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
+        >
+          <View onLayout={(event) => setIntroHeight(event.nativeEvent.layout.height)} style={styles.intro}>
+            <Text style={styles.title}>Kerala State Lotteries</Text>
+            <Text style={styles.subtitle}>Browse weekly draws and annual bumpers</Text>
+          </View>
 
-        {isAndroid ? (
-          <View style={styles.categoryPlaceholder} />
-        ) : (
-          <View style={[styles.categoryHeader, isWeb && styles.webCategoryHeader]}>{categoryTabsContent()}</View>
-        )}
-
-        <View>
-          {isLoading ? (
-            <ListSkeleton rows={3} />
-          ) : isError ? (
-            <ErrorState
-              title="Unable to load lotteries"
-              subtitle="Check your connection and try again."
-              onRetry={() => refetch()}
-            />
-          ) : active.length === 0 ? (
-            <EmptyState
-              title="No lotteries in this category"
-              subtitle={
-                category === 'weekly'
-                  ? 'Weekly draws are not configured yet.'
-                  : 'Annual bumpers are not configured yet.'
-              }
-            />
+          {isAndroid ? (
+            <View style={styles.categoryPlaceholder} />
           ) : (
-            <View style={styles.cards}>
-              {active.map((meta) => (
-                <MetaCard key={meta.code} meta={meta} todayWeekday={todayWeekday} useFigmaSample={isMockEnabled} />
-              ))}
+            <View
+              style={[styles.categoryHeader, isWeb && styles.webCategoryHeader, isWeb && { top: pageHeaderHeight }]}
+            >
+              {categoryTabsContent()}
             </View>
           )}
-        </View>
-      </ScrollView>
-      {isAndroid ? (
-        <NativeAnimated.View
-          style={[styles.categoryHeader, styles.androidCategoryHeader, { top: pageHeaderHeight }, androidHeaderStyle]}
-        >
-          {categoryTabsContent()}
-        </NativeAnimated.View>
-      ) : null}
+
+          <View>
+            {isLoading ? (
+              <ListSkeleton rows={3} />
+            ) : isError ? (
+              <ErrorState
+                title="Unable to load lotteries"
+                subtitle="Check your connection and try again."
+                onRetry={() => refetch()}
+              />
+            ) : active.length === 0 ? (
+              <EmptyState
+                title="No lotteries in this category"
+                subtitle={
+                  category === 'weekly'
+                    ? 'Weekly draws are not configured yet.'
+                    : 'Annual bumpers are not configured yet.'
+                }
+              />
+            ) : (
+              <View style={styles.cards}>
+                {active.map((meta) => (
+                  <MetaCard key={meta.code} meta={meta} todayWeekday={todayWeekday} useFigmaSample={isMockEnabled} />
+                ))}
+              </View>
+            )}
+          </View>
+        </RefreshScrollView>
+        {isAndroid ? (
+          <NativeAnimated.View
+            pointerEvents="box-none"
+            style={[styles.categoryHeader, styles.androidCategoryHeader, { top: pageHeaderHeight }, androidHeaderStyle]}
+          >
+            {categoryTabsContent()}
+          </NativeAnimated.View>
+        ) : null}
+      </GestureHandlerRootView>
     </View>
   );
 }
 
 // Android keeps the category bar in the same position as its list placeholder until it reaches the top.
 function useAndroidCategoryHeader(distance: number) {
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const [offset] = useState(() => (Platform.OS === 'android' ? new NativeAnimated.Value(0) : null));
 
   useEffect(() => {
@@ -222,7 +233,7 @@ function MetaCard({
     <Pressable
       accessibilityRole="button"
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.96 }]}
-      onPress={() => router.navigate({ pathname: '/lottery-history', params: { code: meta.code } })}
+      onPress={() => router.navigate({ pathname: '/lottery-history', params: { code: meta.code, from: 'history' } })}
     >
       <View style={styles.cardInfo}>
         <View style={styles.cardTopGroup}>
@@ -285,6 +296,15 @@ function MetaCard({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
+  viewport: { flex: 1 },
+  pageHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 3,
+    elevation: 3,
+  },
   content: { paddingBottom: 12 },
   intro: { paddingBottom: 14 },
   categoryHeader: {
@@ -303,6 +323,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 2,
+    elevation: 2,
   },
   categoryPlaceholder: {
     height: CATEGORY_HEADER_HEIGHT,
@@ -341,8 +362,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabBtn: {
-    paddingVertical: 13,
-    paddingHorizontal: 27,
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabText: {
     fontSize: 14,

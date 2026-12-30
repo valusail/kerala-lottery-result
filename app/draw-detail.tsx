@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
 
 import { CardSkeleton } from '@/src/components/Skeleton';
 import { ErrorState } from '@/src/components/EmptyState';
@@ -10,9 +10,13 @@ import { useResultDetail, useResultSource } from '@/src/hooks/useResultDetail';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatDateDDMMYYYY, formatDrawTime } from '@/src/utils/format';
+import { useRouteBack } from '@/src/hooks/useRouteBack';
 
 export default function DrawDetailScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const canGoBack = useCanGoBack();
+  const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
+  const hasSource = typeof from === 'string' && from.length > 0;
+  const replaceWithFallback = useRouteBack({ hasSource, fallback: '/draw-list' });
   const resultId = id ?? null;
   const detail = useResultDetail(resultId);
   const source = useResultSource(resultId);
@@ -36,7 +40,7 @@ export default function DrawDetailScreen() {
       {/* 顶部导航（23:201）：状态栏避让 + chevron 24 + 居中标题 "Name · CODE" 16/600 */}
       <PageNavBar
         title={d ? `${d.lotteryName} · ${d.drawNo}` : undefined}
-        onBack={() => router.replace('/draw-list')}
+        onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())}
       />
 
       {detail.isLoading ? (

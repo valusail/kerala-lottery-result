@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, ScrollView, TextInput, RefreshControl, StyleSheet } from 'react-native';
-import { router } from 'expo-router';
+import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
 
 import { Images } from '@/src/assets/images';
 import { TimeFilterPicker } from '@/src/components/TimeFilterPicker';
@@ -16,6 +16,7 @@ import { RESULT_CARD_STATUS } from '@/src/components/StatusBadge';
 import { formatDateDDMMYYYY, formatDateISO, chunkPairs } from '@/src/utils/format';
 
 import type { ResultStatus, ResultSummary } from '@/src/api/ts/result';
+import { useRouteBack } from '@/src/hooks/useRouteBack';
 
 /**
  * Result 详情页（Draw list 筛选页，设计 23:890 v2 "Detail page"）：
@@ -38,6 +39,10 @@ const STATUS_TABS: { key: string; label: string; status?: ResultStatus }[] = [
 const M = 12; // 内容左右边距（375 屏，内容 351 → 各 12）
 
 export default function DrawListScreen() {
+  const canGoBack = useCanGoBack();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const hasSource = typeof from === 'string' && from.length > 0;
+  const replaceWithFallback = useRouteBack({ hasSource, fallback: '/' });
   const { data: lotteries } = useLotteries();
   const results = useResults({ pageSize: 50 });
   const [lotCode, setLotCode] = useState<string | null>(null);
@@ -76,7 +81,7 @@ export default function DrawListScreen() {
     });
   }, [results.data, lotCode, statusFilter, fromDate, toDate, query]);
 
-  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id } });
+  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id, from: 'draw-list' } });
 
   /** 网格单元（与首页同款：列内 flex 1 等分，行内 columnGap 8 卡距）。 */
   const renderGridCard = (item: ResultSummary) => {
@@ -97,7 +102,7 @@ export default function DrawListScreen() {
   return (
     <View style={styles.screen}>
       {/* Result 导航（160:773）：状态栏避让 + chevron 24 @x12 + 居中标题 Result 16/600 */}
-      <PageNavBar title="Result" onBack={() => router.replace('/')} />
+      <PageNavBar title="Result" onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())} />
 
       <ScrollView
         contentContainerStyle={styles.content}

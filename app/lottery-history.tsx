@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View, Text, Image, Pressable, TextInput, ScrollView, StyleSheet, RefreshControl } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 
 import { Images } from '@/src/assets/images';
@@ -17,6 +17,7 @@ import { useResults } from '@/src/hooks/useResults';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatDateDDMMYYYY, formatDrawTime, formatINR, formatINRCompact } from '@/src/utils/format';
+import { useRouteBack } from '@/src/hooks/useRouteBack';
 
 import type { ResultSummary } from '@/src/api/ts/result';
 
@@ -30,7 +31,10 @@ function copyText(value: string, label = 'Copied'): void {
 
 /** 单彩种历史开奖列表（设计 40:3992）：导航 + 金色概览卡 + 搜索 + 结果卡列表。 */
 export default function LotteryHistoryScreen() {
-  const { code } = useLocalSearchParams<{ code?: string }>();
+  const canGoBack = useCanGoBack();
+  const { code, from } = useLocalSearchParams<{ code?: string; from?: string }>();
+  const hasSource = typeof from === 'string' && from.length > 0;
+  const replaceWithFallback = useRouteBack({ hasSource, fallback: '/history' });
   const { data: lotteries } = useLotteries();
   const meta = lotteries?.find((m) => m.code === code) ?? lotteries?.find((m) => m.shortCode === code);
 
@@ -53,7 +57,7 @@ export default function LotteryHistoryScreen() {
   const weekday = meta?.drawWeekday ? WEEKDAYS[meta.drawWeekday - 1] : '';
 
   const openDetail = (item: ResultSummary) => {
-    router.navigate({ pathname: '/draw-detail', params: { id: item.id } });
+    router.navigate({ pathname: '/draw-detail', params: { id: item.id, from: 'lottery-history' } });
   };
 
   return (
@@ -63,7 +67,7 @@ export default function LotteryHistoryScreen() {
         align="left"
         title={`${meta?.name ?? code ?? 'Draws'} · ${latest?.drawNo ?? code}`}
         subtitle={[weekday, `${drawsCount} Draws`].filter(Boolean).join(' · ')}
-        onBack={() => router.replace('/history')}
+        onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())}
         right={
           <View style={styles.navStarBox}>
             <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />

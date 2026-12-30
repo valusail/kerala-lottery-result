@@ -1,5 +1,99 @@
 # 项目维护
 
+### 2026-12-29 Android 吸顶分段栏点击修正
+
+**目标与风险**
+
+真机复核发现 history 上滑后分段栏可以显示，但点击事件被滚动手势层抢走。orders 在 Android 吸顶筛选栏使用 Gesture Handler 的 `Pressable`，普通 React Native `Pressable` 在同样的外置吸顶结构下无法稳定接收点击。
+
+**实际改动**
+
+- `app/(tabs)/history.tsx`：Android 分段按钮改用 `react-native-gesture-handler` 的 `Pressable`，iOS 和 Web 继续使用 React Native `Pressable`。页头、RefreshScrollView 和 Android 外置吸顶栏统一放进同一个 `GestureHandlerRootView`，吸顶外壳使用 `pointerEvents="box-none"`，由内部分段栏接收点击，文字层在 Android 关闭命中，保持与 orders 相同的事件穿透结构。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint` 通过。
+- 最新 APK 已安装到 CPH2719 真机。
+- 真机上滑到吸顶状态后点击 Weekly 和 Bumper 均可切换，切换后的列表内容和吸顶选中态同步更新。
+
+**遗留问题**
+
+- 本轮继续沿用测试 APK 的 vConsole 浮动入口。iOS 真机吸顶点击仍需单独复核。
+
+### 2026-12-29 真机 Bumper 分段栏文字裁切修正
+
+**目标与风险**
+
+在 CPH2719 真机复核 Bumper Draws。Android 字体实际宽度叠加分段按钮左右内边距后，`Bumper Draws(6)` 在 44px 分段栏内换成两行，第二行被裁切，页面看起来像 Bumper 数据没有完整展示。
+
+**实际改动**
+
+- `app/(tabs)/history.tsx`：分段按钮改为占满各自列宽，移除会压缩文字可用宽度的水平内边距，并给两个分段文案设置单行显示。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint` 通过。
+- `pnpm build:test:local:android` 成功。
+- 最新 APK 已重新安装到 CPH2719 真机。Bumper 分段栏完整显示 `Bumper Draws(6)`，切换后 XN、SB、VB 等卡片正常展示，上滑后吸顶栏继续完整显示。
+
+**遗留问题**
+
+- 本轮继续沿用测试 APK 的 vConsole 浮动入口。iOS 真机字体布局仍需单独复核。
+
+### 2026-12-29 `/history` 刷新容器与滚动层对齐 orders
+
+**目标与风险**
+
+复核用户反馈的两个问题。原 history 使用原生 `ScrollView + RefreshControl`，与 remittance-app orders 使用的 `RefreshScrollView` 不一致。Android 吸顶栏叠在带系统滚动条的滚动层上，导致滚动条被视觉切开。刷新指示器也以页面滚动视口为起点，位置和 orders 的下拉区域不同。
+
+**实际改动**
+
+- `src/components/RefreshScrollView.tsx`：移植 orders 使用的自定义刷新容器，包含 Gesture Handler 下拉手势、Reanimated 滚动状态、独立刷新指示器、`bounces={false}`、`overScrollMode="never"`、Web overscroll 限制和统一滚动事件。
+- `app/(tabs)/history.tsx`：移除原生 `RefreshControl`，改用 `RefreshScrollView`，传入同一份 `scrollY` 和聚焦状态，并设置 `showsVerticalScrollIndicator={false}`。
+- `app/(tabs)/history.tsx`：将 `PageHeader` 改为屏幕顶层覆盖层。Web 使用页头高度作为 sticky top，原生滚动视口使用页头高度作为 `marginTop`，使刷新指示器、滚动视口和吸顶栏使用与 orders 相同的坐标结构。
+- `src/assets/images.ts`、`assets/images/home-refresh.png`：加入与 orders 刷新区域一致的 84×84 刷新图标资源。
+- `package.json`、`pnpm-lock.yaml`：加入 `react-native-gesture-handler`、`react-native-reanimated` 和 `react-native-worklets`，用于复用 orders 的刷新手势和滚动动画能力。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过。
+- `pnpm build:test:web` 和 `pnpm build:test:local:android` 通过。
+- Android APK 已安装到配对真机 `Android-2.local:42481`。真机下拉截图确认刷新图标位于公共页头下方，滚动到列表中部后 Weekly/Bumper 分段栏停在公共页头下方，右侧没有系统滚动条。
+- 用户提供的 `172.19.0.1:45905` 端口本身显示 offline。通过设备主机名 `Android_SAKLA2T4.local:45905` 配对并连接到 `Android-2.local:42481`。
+
+**遗留问题**
+
+- 本轮完成 Android 真机验证。iOS 真机和 Web 下拉手势仍需分别验证原生手势差异。
+
+### 2026-12-29 原型页面跳转与 Search 结果流程修正
+
+**目标与风险**
+
+按用户提供的《彩票结果App_高保真交互原型_V1.1.html》修正页面返回和核验后的页面流转。原实现把详情页返回固定到 `/draw-list`，从首页和单彩种历史进入详情后会丢失来源页面。Search 核验完成后原实现只显示 Toast，没有进入原型中的结果视图。路由栈调整需要保持来源页筛选、滚动位置和深链直达兜底，Search 结果需要继续区分完整结果与暂不可确认状态。
+
+**实际改动**
+
+- `app/(tabs)/index.tsx`、`app/(tabs)/history.tsx`、`app/draw-list.tsx`、`app/lottery-history.tsx`：详情和单彩种历史入口改用 `router.navigate`，并携带来源参数，确保返回时保留原页面实例、筛选条件和滚动位置。
+- `app/draw-detail.tsx`、`app/draw-list.tsx`、`app/lottery-history.tsx`：恢复 `useCanGoBack()`。有导航栈时执行 `router.back()`，直接深链时分别兜底到 `/draw-list`、`/` 和 `/history`。
+- `src/hooks/useRouteBack.ts`：对没有来源参数的 Android 深链注册系统返回键拦截，使用与页面返回按钮相同的 fallback，避免冷启动深链先回到错误的初始 Tab。
+- `app/(tabs)/check.tsx`：新增内联核验结果视图。完整结果显示中奖或未命中，PENDING、PARTIAL、UNAVAILABLE、PARSE_FAILED 显示 `Unconfirmed`。`Check Another Ticket` 回到表单，`View Full Result` 进入详情，`Back to Home` 清除当前结果后回首页。完整票号作为单个 ticket 发送给核验接口。
+
+**验证结果**
+
+- `pnpm typecheck` 通过。
+- `pnpm lint` 通过。
+- `pnpm format:check` 通过。
+- `pnpm build:test:web` 通过，13 个静态路由导出成功。
+- `pnpm build:prod:web` 通过，13 个静态路由导出成功。
+- CUA Web 受控浏览器验证：首页 Today's Draw → 详情 → 首页；首页 See all → `/draw-list` → 首页；Lotteries 彩种卡 → `/lottery-history` → `/history`；单彩种历史结果 → 详情 → 单彩种历史，页面 URL 和可见内容均符合预期。
+- `pnpm build:test:local:android` 通过，生成 `dist/keralaLotteryTest.apk`，包含本地 mock 和本轮路由代码。
+- Android 模拟器 `Medium_Phone_API_37.0` 已安装最新 APK 并执行原生点击和系统返回键验收：首页详情返回首页、Results 列表详情返回列表、Search 结果详情返回 Search 结果视图、彩种中心逐级返回，以及 `draw-detail`、`draw-list`、`lottery-history?code=BT` 三个冷启动深链 fallback 均通过。
+
+**遗留问题**
+
+- 当前 `adb devices` 只检测到本机 Android 模拟器，没有连接 Android/iOS 物理真机，因此仍未执行真机安装和点击验收。iOS 模拟器也未作为真机证据使用。
+- 当前证据覆盖静态检查、Web 受控浏览器和 Android 原生 release 构建，不覆盖真实网关、真实设备系统返回键、状态栏/安全区和真实推送环境。连接真机后应安装 `dist/keralaLotteryTest.apk`，至少复核首页详情返回、Results 返回、彩种历史层级返回和 Search 结果详情返回。
+
 ### 2026-12-29 历史页搜索输入框聚焦样式修正
 
 **目标与风险**

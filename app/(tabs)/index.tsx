@@ -25,7 +25,9 @@ export default function HomeScreen() {
   const exploreItems = today.data?.items ?? [];
   const metaByCode = new Map((lotteries ?? []).map((m) => [m.code, m]));
 
-  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id } });
+  // Push a new detail entry so the back action returns to the exact Home state
+  // that opened it, including the Explore scroll position.
+  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id, from: 'home' } });
 
   return (
     <View style={styles.screen}>
@@ -48,7 +50,11 @@ export default function HomeScreen() {
 
         <View style={styles.exploreHead}>
           <Text style={styles.sectionTitle}>Explore</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.navigate('/draw-list')} style={styles.seeAll}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.navigate({ pathname: '/draw-list', params: { from: 'home' } })}
+            style={styles.seeAll}
+          >
             <Text style={styles.seeAllText}>See all</Text>
             <UploadedRightArrow style={styles.seeAllChevron} />
           </Pressable>
