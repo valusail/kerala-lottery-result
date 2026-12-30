@@ -1,38 +1,32 @@
-import { Platform, View, Text, Image, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
+import { useAppLanguage } from '@/src/lib/language-provider';
+import { languageLabel } from '@/src/lib/app-language';
 
 interface PageHeaderProps {
-  /** 语言文案（默认 English）。点击触发 onLanguagePress。 */
-  language?: string;
-  onLanguagePress?: () => void;
   /** 仅首页：页头后挂浅绿装饰 band（66:4265, 375×163, 含 8 号球与票券）。 */
   withBand?: boolean;
-  /** 页头底部灰色横线（非首页 tab 页统一带；首页不带）。 */
-  withDivider?: boolean;
-  /** 页头行底部投影（40:4266/40:3451: 0/1 r2 #000@10%），Lotteries/Settings 页头使用。 */
-  withHeaderShadow?: boolean;
 }
 
 /**
- * 各 tab 顶部公共头（设计 13:1414 / 40:3451）：
+ * 各 tab 顶部公共头（设计 13:1414 / 40:3451 / 40:4266 页头行同带投影）：
  * logo 36×36（绿色 K 方块）+ 双行字标（"KERALA" 黑 "LOTTERY" 绿 / "Results" 绿 14/600）；
- * 右侧白色语言胶囊 r14.5 h30（地球 14 + English 12/600 + chevron 14）。
+ * 右侧白色语言胶囊 r14.5 h30（地球 14 + 语言名 12/600 + chevron 14），点击弹语言选择气泡（66:5083）；
+ * 语言选择与持久化由 LanguageProvider 统一管理，四个 tab 页共用同一份状态；
+ * 页头行底部统一投影 0/1 r2 #000@10%（设计稿各页头行均为投影，无灰线）。
  */
-export function PageHeader({
-  language = 'English',
-  onLanguagePress,
-  withBand,
-  withDivider,
-  withHeaderShadow,
-}: PageHeaderProps) {
+export function PageHeader({ withBand }: PageHeaderProps) {
   const insets = useSafeAreaInsets();
+  const { language, toggleBubble } = useAppLanguage();
+  // 用户口径（设计稿为准）：首页（withBand）页头不投影，其余 tab 页头带 0/1 r2 #000@10% 投影。
+  const showShadow = !withBand;
   return (
-    <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
+    <View style={[styles.wrap, { marginTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
       {withBand ? <Image source={Images.homeHeaderBand} style={styles.band} resizeMode="cover" /> : null}
-      <View style={[styles.row, withHeaderShadow && styles.headerShadow]}>
+      <View style={styles.row}>
         <View style={styles.brand}>
           <Image source={Images.logo} style={styles.logo} resizeMode="cover" accessibilityElementsHidden />
           <View style={styles.wordmark}>
@@ -47,16 +41,19 @@ export function PageHeader({
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Language ${language}`}
+          accessibilityLabel={`Language ${languageLabel(language)}`}
           style={styles.langPill}
-          onPress={onLanguagePress}
+          onPress={toggleBubble}
         >
           <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
-          <Text style={styles.langText}>{language}</Text>
+          <Text style={styles.langText}>{languageLabel(language)}</Text>
           <Image source={Images.chevronDown} style={styles.chevron} resizeMode="contain" />
         </Pressable>
       </View>
-      {withDivider ? <View style={styles.divider} /> : null}
+      {/* 行底 4pt 设计阴影条（素材 40:4095 导出像素: 峰值 ~8.6% 高斯衰减, 像素级对齐设计; 顶部零阴影） */}
+      {showShadow ? (
+        <Image source={Images.headerShadowStrip} style={styles.headerShadowStrip} resizeMode="stretch" />
+      ) : null}
     </View>
   );
 }
@@ -65,11 +62,6 @@ const styles = StyleSheet.create({
   wrap: {
     position: 'relative',
     backgroundColor: Colors.background,
-  },
-  /* 页头底部灰色横线（非首页 tab 页） */
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
   },
   band: {
     position: 'absolute',
@@ -85,19 +77,16 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     zIndex: 1,
   },
-  /* 页头投影（40:4266: DROP_SHADOW 0/1 r2 #000@10%；原生 shadow* / Web boxShadow） */
-  headerShadow: Platform.select({
-    web: {
-      boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
-    },
-    default: {
-      shadowColor: '#000000',
-      shadowOpacity: 0.1,
-      shadowOffset: { width: 0, height: 1 },
-      shadowRadius: 2,
-      elevation: 2,
-    },
-  }),
+  /* 页头投影（素材 40:4095 导出像素提取: 峰值 8.6% 高斯衰减、3pt 内归零；整宽贴行底, 顶部零阴影） */
+  headerShadowStrip: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    width: '100%',
+    height: 3,
+    zIndex: 1,
+  },
   brand: {
     flex: 1,
     flexDirection: 'row',

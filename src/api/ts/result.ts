@@ -92,6 +92,16 @@ export interface TicketCheckResponse {
   unavailableReason: string | null;
 }
 
+/** 票面照片 OCR 响应（后端识别）。 */
+export interface TicketOcrResponse {
+  /** 最佳命中票号（如 `BT 236935`）；识别不出为 null。 */
+  ticket: string | null;
+  /** 同框多张票的候选（识别顺序，可能含 `ticket`），供用户选择。 */
+  candidates: string[];
+  /** 后端返回的原始识别文本（调试/人工核对）。 */
+  rawText?: string;
+}
+
 /** 彩种（配置下发）。 */
 export interface LotteryMeta {
   code: string;

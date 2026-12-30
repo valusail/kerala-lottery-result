@@ -43,6 +43,8 @@ export const Images = {
   trophy: require('@/assets/images/ic-trophy.png'),
   /** 首页今日开奖卡金色渐变底（含光效与点阵装饰, 702×348 @2x, 卡片 351×174 拉伸铺满）。 */
   todayCardBg: require('@/assets/images/today-card-bg.png'),
+  /** 今日开奖卡内白卡底板（12:387 @2x, 331×50, 含撕票缺口真透明+竖向虚线, 不含奖杯/文字）。 */
+  todayCardWhitecard: require('@/assets/images/today-card-whitecard.png'),
   /** 开奖卡底部绿色锯齿日期条（含 1 条白线, 372×66 @2x, 设计宽 186）。 */
   cardZigzag: require('@/assets/images/card-zigzag.png'),
   /** 历史结果卡的金色彩种图标。 */
@@ -59,6 +61,8 @@ export const Images = {
   exploreCardWater: require('@/assets/images/explore-card-water.png'),
   /** Explore 卡底部绿色锯齿日期条（66:4315 @4x, 186×33, 超出卡左右裁切）。 */
   exploreCardStrip: require('@/assets/images/explore-card-strip.png'),
+  /** Explore 卡整张正面（13:513 @2x, 170×125, 白身+绿票条+虚线+水印+撕票缺口真透明, 不含文字）。 */
+  exploreCardFace: require('@/assets/images/explore-card-face.png'),
   /** "See all" 行右侧灰色 chevron（66:5025 @3x, 14×14, #5E6662）。 */
   chevronRightMuted: require('@/assets/images/ic-chevron-right-muted.png'),
   /** 历史卡 "View Full Results & Breakdown" 行右侧绿色 chevron（40:4019, 14×14, #075B49）。 */
@@ -108,6 +112,13 @@ export const Images = {
   brandWordmark: require('@/assets/images/brand-wordmark.png'),
   /** 设置页 Official website 行的地球图标（40:3530 @4x, 显示 18×17）。 */
   globeWeb: require('@/assets/images/ic-globe-web.png'),
+  /**
+   * 页头/二级页导航行底设计阴影条（40:4095 节点导出像素提取: 黑+alpha, 峰值 ~8.6% 高斯衰减,
+   * 1125×12 @3x, 显示 4pt 高整宽 stretch 贴行底；替代 box-shadow/elevation, 顶部零阴影）。
+   */
+  headerShadowStrip: require('@/assets/images/header-shadow-strip.png'),
+  /** 语言弹框选中行右侧绿色对勾（66:5088, 56×56 @4x, 显示 14×14, #008365）。 */
+  checkGreen: require('@/assets/images/ic-check-green.png'),
   /** 首页 Explore 区的 ET Money 广告卡整图（1053×240 @3x, 设计 351×80）。 */
   adCardEtMoney: require('@/assets/images/ad-card-etmoney.png'),
   /** 详情 Partial 态金色带左上光杯 (69:5147 @3x, 显示 62.5×57.5, 透明度 0.17 已烘焙)。 */

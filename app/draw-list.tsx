@@ -7,11 +7,12 @@ import { TimeFilterPicker } from '@/src/components/TimeFilterPicker';
 import { LotteryCard } from '@/src/components/LotteryCard';
 import { PageNavBar } from '@/src/components/PageNavBar';
 import { LinearGradient } from '@/src/components/LinearGradient';
-import { ListSkeleton } from '@/src/components/Skeleton';
+import { LotteryCardSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { useResults } from '@/src/hooks/useResults';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
+import { Toast } from '@/src/lib/toast';
 import { RESULT_CARD_STATUS } from '@/src/components/StatusBadge';
 import { formatDateDDMMYYYY, formatDateISO, chunkPairs } from '@/src/utils/format';
 
@@ -77,7 +78,12 @@ export default function DrawListScreen() {
     });
   }, [results.data, lotCode, statusFilter, fromDate, toDate, query]);
 
-  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id } });
+  /** 跳转详情时带上 status/name/drawNo，让详情页加载期骨架紧贴真实状态（不猜、不跳动）。 */
+  const openDetail = (item: ResultSummary) =>
+    router.navigate({
+      pathname: '/draw-detail',
+      params: { id: item.id, status: item.status, name: item.lotteryName, drawNo: item.drawNo },
+    });
 
   /** 网格单元（与首页同款：列内 flex 1 等分，行内 columnGap 8 卡距）。 */
   const renderGridCard = (item: ResultSummary) => {
@@ -87,7 +93,7 @@ export default function DrawListScreen() {
         <LotteryCard
           item={item}
           meta={metaByCode.get(item.lotteryCode)}
-          onPress={() => openDetail(item.id)}
+          onPress={() => openDetail(item)}
           statusLabelOverride={st.label}
           statusColorOverride={st.color}
         />
@@ -102,6 +108,7 @@ export default function DrawListScreen() {
 
       <ScrollView
         contentContainerStyle={styles.content}
+        scrollEnabled={!results.isLoading}
         refreshControl={
           <RefreshControl
             refreshing={results.isRefetching}
@@ -179,7 +186,18 @@ export default function DrawListScreen() {
         </LinearGradient>
 
         {results.isLoading ? (
-          <ListSkeleton rows={4} />
+          <View style={styles.grid}>
+            {[0, 1, 2, 3].map((row) => (
+              <View key={row} style={styles.gridRow}>
+                <View style={styles.gridCol}>
+                  <LotteryCardSkeleton />
+                </View>
+                <View style={styles.gridCol}>
+                  <LotteryCardSkeleton />
+                </View>
+              </View>
+            ))}
+          </View>
         ) : results.isError ? (
           <ErrorState
             title="Results unavailable"
@@ -205,8 +223,21 @@ export default function DrawListScreen() {
           key={picker + (picker === 'from' ? fromDate : toDate)}
           visible
           value={picker === 'from' ? fromDate : toDate}
+          minDate={picker === 'to' ? fromDate : null}
+          maxDate={picker === 'from' ? toDate : null}
+          onDisable={(iso) => {
+            if (picker === 'to' && fromDate && iso < fromDate) {
+              Toast.show(`Please pick a date on or after ${formatDateDDMMYYYY(fromDate)}`);
+            } else if (picker === 'from' && toDate && iso > toDate) {
+              Toast.show(`Please pick a date on or before ${formatDateDDMMYYYY(toDate)}`);
+            }
+          }}
           onClose={() => setPicker(null)}
-          onSelect={(iso) => (picker === 'from' ? setFromDate(iso) : setToDate(iso))}
+          onSelect={(iso) => {
+            // 选完日期即关闭弹框（与 check 页同口径）
+            (picker === 'from' ? setFromDate : setToDate)(iso);
+            setPicker(null);
+          }}
           onClear={() => (picker === 'from' ? setFromDate(null) : setToDate(null))}
         />
       ) : null}
@@ -361,7 +392,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     fontWeight: FontWeight.medium,
   },
-  /* 双列网格（与首页一致：左右外边距 10、卡间距 8、行距 10，卡宽随屏宽自适应） */
+  /* 双列网格（与首页一致：左右外边距 10、列距 8、行距 10，列 flex:1 随屏宽自适应） */
   grid: {
     marginHorizontal: 10,
     marginTop: 12,
@@ -371,7 +402,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     columnGap: 8,
   },
-  /* 原生 Yoga 不解析 CSS calc() 也不信任 flexWrap+flex:1 换行；按行 flex 1 等分即 (可用宽-8)/2。 */
+  /* 占位列同列宽（flex:1），保证末卡落在左列 */
   gridCol: {
     flex: 1,
   },

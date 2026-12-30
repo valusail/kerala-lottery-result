@@ -29,7 +29,7 @@ export default function HistoryScreen() {
   return (
     <View style={styles.screen}>
       {/* 设计 40:4138 页头为 0/1 r2 #000@10% 投影（40:4266），非 1px 灰线 */}
-      <PageHeader withHeaderShadow />
+      <PageHeader />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={

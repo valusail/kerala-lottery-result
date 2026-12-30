@@ -76,5 +76,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     fontWeight: FontWeight.medium,
     color: '#38B1C9',
+    /* 固定高 20 角标内垂直居中：Android 默认 includeFontPadding 会把字顶偏下 */
+    includeFontPadding: false,
   },
 });

@@ -210,7 +210,19 @@ export const MOCK_DETAIL: Record<string, ResultDetail> = {
         tier: 'consolation',
         label: 'Consolation prize',
         amount: '5000',
-        numbers: ['BL 834015', 'BM 834015', 'BV 673124'],
+        numbers: [
+          'BL 834015',
+          'BM 834015',
+          'BL 834015',
+          'BM 834015',
+          'BL 834015',
+          'BM 834015',
+          'BL 834015',
+          'BM 834015',
+          'BL 834015',
+          'BM 834015',
+          'BL 834015',
+        ],
       },
       { tier: 'second', label: '2nd Prize', amount: '2500000', numbers: ['BL 834015'], region: 'Kollam' },
       { tier: 'third', label: '3rd Prize', amount: '500000', numbers: ['BL 834015'], region: 'Kannur' },
@@ -360,6 +372,16 @@ export function mockDispatch(
   // GET /lotteries
   if (p === '/lotteries' && method === 'GET') {
     return { code: '0', message: '', data: MOCK_LOTTERIES, traceId: 'mock' };
+  }
+
+  // POST /ocr/ticket（票面照片 OCR；mock 无法真正识别，返回固定票号占位）
+  if (p === '/ocr/ticket' && method === 'POST') {
+    return {
+      code: '0',
+      message: '',
+      data: { ticket: 'BT 236935', candidates: ['BT 236935'], rawText: 'Kerala Lottery\nBT 236935' },
+      traceId: 'mock',
+    };
   }
 
   return null;

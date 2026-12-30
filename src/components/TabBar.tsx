@@ -63,12 +63,10 @@ export function TabBar({ active, onTabPress }: TabBarProps) {
 }
 
 const styles = StyleSheet.create({
-  /* 标签栏（设计 40:4231: 375×60，图标 28×28 @y8，标签区 16h @y36，上下各 8） */
+  /* 标签栏(Figma 11:176:白底、无描边无阴影、纯平;图标 28×28,上下各 8) */
   bar: {
     flexDirection: 'row',
     backgroundColor: Colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
     paddingTop: 8,
     paddingBottom: 8,
   },

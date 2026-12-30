@@ -7,12 +7,13 @@
  *     ...content...
  *   </Popup>
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   Keyboard,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -23,7 +24,7 @@ import {
   TextStyle,
   type StyleProp,
 } from 'react-native';
-import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { Colors, FontSize, FontWeight } from '@/src/theme';
@@ -39,6 +40,8 @@ export interface PopupProps {
   title?: string;
   /** 可选：是否显示顶部抓手 */
   renderHandle?: boolean;
+  /** 可选：是否支持面板下拖关闭（面板区域内向下拖动, 跟手, 过阈值松手→关闭, 否则回弹；需配 renderHandle） */
+  dragToDismiss?: boolean;
   /** 弹框内容 */
   children: React.ReactNode | ((dismiss: DismissPopup) => React.ReactNode);
   /** 显示在弹框内容之上的非交互浮层。 */
@@ -61,6 +64,9 @@ export interface PopupProps {
   contentStyleScroll?: StyleProp<ViewStyle>;
   /** 内容区是否撑满整个弹窗高度（背景延伸到弹窗底部，全屏白底弹层） */
   contentFullHeight?: boolean;
+  /** 面板整体附加的 translateY（调用方 Animated.Value/插值驱动）: 与开合 slide、面板下拖位移叠加，
+   *  全走 transform 原生管线 —— 用于「面板悬浮上移」类效果（如日历行数变化时整体上移露出遮罩） */
+  contentLiftY?: Animated.AnimatedNode | number;
   /** 标题文字样式覆盖 */
   titleStyle?: StyleProp<TextStyle>;
   /** 标题行整体样式覆盖 */
@@ -74,6 +80,7 @@ export function Popup({
   onClose,
   title,
   renderHandle,
+  dragToDismiss = false,
   children,
   overlayContent,
   scrollable = false,
@@ -88,12 +95,10 @@ export function Popup({
   titleStyle,
   headerStyle,
   closeIconColor = Colors.muted,
+  contentLiftY,
 }: PopupProps) {
-  // 底部统一避让系统导航栏: 取 safe-area 实时 insets、启动时系统窗口 insets(initialWindowMetrics,
-  // Android edge-to-edge 下含导航栏高度, Modal 内 useSafeAreaInsets 可能取不到时兜底)、最小 16 三者最大
-  const { bottom: safeBottom } = useSafeAreaInsets();
-  const sysBottom = initialWindowMetrics?.insets.bottom ?? 0;
-  const bottom = Math.max(safeBottom, sysBottom, 16);
+  // 底部 inset 在 Modal 内嵌套的 SafeAreaProvider 子树内读取（见 ContentSheet），
+  // 读的是 Modal 自身窗口的 safe-area（Android 含系统导航栏），而非外层根 Provider
   const [showModal, setShowModal] = useState(false);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [keyboardTop, setKeyboardTop] = useState<number>();
@@ -102,6 +107,8 @@ export function Popup({
 
   const overlayAnim = useRef(new Animated.Value(0)).current;
   const contentAnim = useRef(new Animated.Value(0)).current;
+  /** 面板下拖位移（0=贴底, >0=被拖下）; dragToDismiss 时跟手, 过阈值松手→关闭, 否则回弹 */
+  const dragY = useRef(new Animated.Value(0)).current;
   const isClosingRef = useRef(false);
   const modalOpenRef = useRef(false);
 
@@ -111,9 +118,10 @@ export function Popup({
     isClosingRef.current = false;
     overlayAnim.setValue(0);
     contentAnim.setValue(0);
+    dragY.setValue(0);
     setKeyboardTop(undefined);
     setShowModal(true);
-  }, [overlayAnim, contentAnim]);
+  }, [overlayAnim, contentAnim, dragY]);
 
   // 原生视图显示后再启动动画，避免挂载时回写初始位置造成先下后上的闪动。
   const handleModalShow = useCallback(() => {
@@ -131,6 +139,14 @@ export function Popup({
       useNativeDriver: true,
     }).start();
   }, [duration, overlayAnim, contentAnim]);
+
+  /** 关闭收尾（状态复位 + 回调）: handleHide（遮罩/标题 X）与面板下拖关闭共用。 */
+  const finishClose = useCallback(() => {
+    isClosingRef.current = false;
+    modalOpenRef.current = false;
+    setShowModal(false);
+    onClose();
+  }, [onClose]);
 
   const handleHide = useCallback<DismissPopup>(
     (afterClose) => {
@@ -151,14 +167,55 @@ export function Popup({
         }),
       ]).start(({ finished }) => {
         if (!finished) return;
-        isClosingRef.current = false;
-        modalOpenRef.current = false;
-        setShowModal(false);
-        onClose();
+        finishClose();
         afterClose?.();
       });
     },
-    [duration, overlayAnim, contentAnim, onClose],
+    [duration, overlayAnim, contentAnim, finishClose],
+  );
+
+  // 面板下拖关闭（dragToDismiss）: 手势挂在面板内容容器（整个面板区域, 不含背景遮罩）,
+  // 面板内任意位置「向下且纵向为主」的拖动即接管: 跟手位移 dragY 叠加到内容 translateY;
+  // 松手过阈值→跟到离屏并淡出遮罩后关闭, 未过阈值→回弹。抓手为独立 Pressable, 点按即关闭（原有行为）。
+  const dragResponder = useMemo(
+    () =>
+      dragToDismiss
+        ? PanResponder.create({
+            onMoveShouldSetPanResponder: (_e, g) => g.dy > 8 && g.dy > Math.abs(g.dx) * 1.5,
+            onPanResponderGrant: () => dragY.setValue(0),
+            onPanResponderMove: (_e, g) => dragY.setValue(Math.max(0, g.dy)),
+            onPanResponderRelease: (_e, g) => {
+              if (g.dy > 120 || g.vy > 0.8) {
+                Animated.parallel([
+                  Animated.timing(dragY, {
+                    toValue: 400,
+                    duration: 180,
+                    easing: Easing.in(Easing.quad),
+                    useNativeDriver: true,
+                  }),
+                  Animated.timing(overlayAnim, { toValue: 0, duration: 180, useNativeDriver: true }),
+                ]).start(() => {
+                  dragY.setValue(0);
+                  contentAnim.setValue(0);
+                  finishClose();
+                });
+              } else {
+                // 未过阈值: 回弹。点按关闭不在此处理 —— 面板内点按（选日期/Clear 等）绝不能误关，
+                // 「点按即关」只属于抓手（独立 Pressable）；此处轻点/小位移一律回弹
+                Animated.timing(dragY, {
+                  toValue: 0,
+                  duration: 200,
+                  easing: Easing.out(Easing.quad),
+                  useNativeDriver: true,
+                }).start();
+              }
+            },
+            onPanResponderTerminate: () => {
+              dragY.setValue(0);
+            },
+          })
+        : null,
+    [dragToDismiss, dragY, overlayAnim, contentAnim, finishClose],
   );
 
   useEffect(() => {
@@ -204,90 +261,195 @@ export function Popup({
       statusBarTranslucent
       navigationBarTranslucent
     >
-      <View
-        style={styles.overlay}
-        onLayout={avoidKeyboard ? (event) => setViewportHeight(event.nativeEvent.layout.height) : undefined}
-      >
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { opacity: overlayAnim, backgroundColor: overlayColor }]}
+      {/* Modal 是独立原生窗口: 外层 SafeAreaProvider 的 insets 覆盖不到它。嵌套一层 Provider
+          (以启动窗口 metrics 为初值避免首帧闪动), PopupOverlay 在其内部读 Modal 自身窗口的
+          safe-area insets (Android 下含系统导航栏), 实现统一的底部安全区避让 */}
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <PopupOverlay
+          avoidKeyboard={avoidKeyboard}
+          content={content}
+          contentBg={contentBg}
+          contentFullHeight={contentFullHeight}
+          contentMaxHeight={contentMaxHeight}
+          contentLiftY={contentLiftY}
+          contentOpacity={contentOpacity}
+          contentStyle={contentStyle}
+          contentStyleScroll={contentStyleScroll}
+          contentTranslateY={contentTranslateY}
+          closePopup={closePopup}
+          closeIconColor={closeIconColor}
+          dragToDismiss={dragToDismiss}
+          dragY={dragY}
+          dragResponder={dragResponder}
+          headerStyle={headerStyle}
+          keyboardOffset={keyboardOffset}
+          keyboardTop={keyboardTop}
+          overlayAnim={overlayAnim}
+          overlayColor={overlayColor}
+          overlayContent={overlayContent}
+          renderHandle={renderHandle}
+          scrollable={scrollable}
+          setViewportHeight={setViewportHeight}
+          title={title}
+          titleStyle={titleStyle}
         />
-        {/* 遮罩层: 仅暴露内容区之外的区域, 点内容区不触发关闭 */}
-        <Pressable
-          style={styles.shim}
-          accessibilityRole="button"
-          accessibilityLabel="Close popup"
-          onPress={closePopup}
-        />
-        <Animated.View
-          style={[
-            styles.content,
-            styles.contentAbs,
-            contentFullHeight && styles.contentFullHeight,
-            {
-              backgroundColor: contentBg,
-              paddingBottom: contentFullHeight ? 0 : bottom,
-              opacity: contentOpacity,
-              transform: [{ translateY: contentTranslateY }],
-            },
-            contentStyle,
-            avoidKeyboard && keyboardTop !== undefined ? { bottom: keyboardOffset, paddingBottom: 12 } : null,
-          ]}
-        >
-          {renderHandle ? (
-            <View style={styles.handleWrap}>
-              <View style={styles.handle} />
-            </View>
-          ) : null}
-
-          {title ? (
-            <View style={[styles.header, headerStyle]}>
-              <Text style={[styles.title, titleStyle]}>{title}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={closePopup}
-                hitSlop={10}
-                style={styles.closeBtn}
-              >
-                <Svg width={24} height={24} viewBox="0 0 24 24">
-                  <Path d="m6 6 12 12M18 6 6 18" stroke={closeIconColor} strokeWidth={2} strokeLinecap="round" />
-                </Svg>
-              </Pressable>
-            </View>
-          ) : null}
-
-          {scrollable ? (
-            <ScrollView
-              style={[
-                styles.scrollWrap,
-                { maxHeight: contentMaxHeight, flex: contentFullHeight ? 1 : undefined },
-                contentStyleScroll,
-              ]}
-              contentContainerStyle={{
-                paddingVertical: avoidKeyboard ? 0 : 8,
-                paddingBottom: contentFullHeight ? 0 : undefined,
-              }}
-              keyboardShouldPersistTaps={avoidKeyboard ? 'handled' : undefined}
-              showsVerticalScrollIndicator={false}
-            >
-              {content}
-            </ScrollView>
-          ) : (
-            <View
-              style={[
-                styles.scrollWrap,
-                { paddingVertical: 8, flex: contentFullHeight ? 1 : undefined },
-                contentStyleScroll,
-              ]}
-            >
-              {content}
-            </View>
-          )}
-        </Animated.View>
-        {overlayContent}
-      </View>
+      </SafeAreaProvider>
     </Modal>
+  );
+}
+
+/** Modal 内容子树: 必须在嵌套 SafeAreaProvider 内渲染, 才能读到 Modal 窗口自身的 safe-area。 */
+function PopupOverlay({
+  avoidKeyboard,
+  content,
+  contentBg,
+  contentFullHeight,
+  contentLiftY,
+  contentMaxHeight,
+  contentOpacity,
+  contentStyle,
+  contentStyleScroll,
+  contentTranslateY,
+  closePopup,
+  closeIconColor,
+  dragToDismiss,
+  dragY,
+  dragResponder,
+  headerStyle,
+  keyboardOffset,
+  keyboardTop,
+  overlayAnim,
+  overlayColor,
+  overlayContent,
+  renderHandle,
+  scrollable,
+  setViewportHeight,
+  title,
+  titleStyle,
+}: {
+  avoidKeyboard: boolean;
+  content: React.ReactNode;
+  contentBg: string;
+  contentFullHeight: boolean;
+  contentMaxHeight: number;
+  contentLiftY?: Animated.AnimatedNode | number;
+  contentOpacity: Animated.AnimatedInterpolation<number>;
+  contentStyle: StyleProp<ViewStyle>;
+  contentStyleScroll: StyleProp<ViewStyle>;
+  contentTranslateY: Animated.AnimatedInterpolation<number>;
+  closePopup: () => void;
+  closeIconColor: string;
+  dragToDismiss: boolean;
+  dragY: Animated.Value;
+  dragResponder: ReturnType<typeof PanResponder.create> | null;
+  headerStyle: StyleProp<ViewStyle>;
+  keyboardOffset: number;
+  keyboardTop: number | undefined;
+  overlayAnim: Animated.Value;
+  overlayColor: string;
+  overlayContent?: React.ReactNode;
+  renderHandle?: boolean;
+  scrollable: boolean;
+  setViewportHeight: (h: number) => void;
+  title?: string;
+  titleStyle: StyleProp<TextStyle>;
+}) {
+  // Modal 是独立原生窗口（navigationBarTranslucent 让窗口延伸到系统导航栏之下），外层
+  // SafeAreaProvider 的 insets 覆盖不到它 → Modal 内嵌套一层 Provider（以启动窗口 metrics
+  // 为初值避免首帧闪动），这里直接读 Modal 自身窗口的安全区 insets（Android 含系统导航栏）。
+  const { bottom } = useSafeAreaInsets();
+  // 面板下拖跟手位移叠加到内容 translateY（dragToDismiss 时生效, 否则恒 0）
+  const dragYv = dragToDismiss ? dragY : null;
+
+  return (
+    <View
+      style={styles.overlay}
+      onLayout={avoidKeyboard ? (event) => setViewportHeight(event.nativeEvent.layout.height) : undefined}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { opacity: overlayAnim, backgroundColor: overlayColor }]}
+      />
+      {/* 遮罩层: 仅暴露内容区之外的区域, 点内容区不触发关闭 */}
+      <Pressable style={styles.shim} accessibilityRole="button" accessibilityLabel="Close popup" onPress={closePopup} />
+      <Animated.View
+        {...(dragResponder ? dragResponder.panHandlers : {})}
+        style={[
+          styles.content,
+          styles.contentAbs,
+          contentFullHeight && styles.contentFullHeight,
+          {
+            backgroundColor: contentBg,
+            paddingBottom: contentFullHeight ? 0 : bottom,
+            opacity: contentOpacity,
+            transform: [
+              { translateY: contentTranslateY },
+              ...(contentLiftY ? [{ translateY: contentLiftY }] : []),
+              ...(dragYv ? [{ translateY: dragYv }] : []),
+            ],
+          },
+          contentStyle,
+          avoidKeyboard && keyboardTop !== undefined ? { bottom: keyboardOffset, paddingBottom: 12 } : null,
+        ]}
+      >
+        {renderHandle ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={closePopup}
+            style={styles.handleWrap}
+          >
+            <View style={styles.handle} />
+          </Pressable>
+        ) : null}
+
+        {title ? (
+          <View style={[styles.header, headerStyle]}>
+            <Text style={[styles.title, titleStyle]}>{title}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={closePopup}
+              hitSlop={10}
+              style={styles.closeBtn}
+            >
+              <Svg width={24} height={24} viewBox="0 0 24 24">
+                <Path d="m6 6 12 12M18 6 6 18" stroke={closeIconColor} strokeWidth={2} strokeLinecap="round" />
+              </Svg>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {scrollable ? (
+          <ScrollView
+            style={[
+              styles.scrollWrap,
+              { maxHeight: contentMaxHeight, flex: contentFullHeight ? 1 : undefined },
+              contentStyleScroll,
+            ]}
+            contentContainerStyle={{
+              paddingVertical: avoidKeyboard ? 0 : 8,
+              paddingBottom: contentFullHeight ? 0 : undefined,
+            }}
+            keyboardShouldPersistTaps={avoidKeyboard ? 'handled' : undefined}
+            showsVerticalScrollIndicator={false}
+          >
+            {content}
+          </ScrollView>
+        ) : (
+          <View
+            style={[
+              styles.scrollWrap,
+              { paddingVertical: 8, flex: contentFullHeight ? 1 : undefined },
+              contentStyleScroll,
+            ]}
+          >
+            {content}
+          </View>
+        )}
+      </Animated.View>
+      {overlayContent}
+    </View>
   );
 }
 
@@ -322,14 +484,14 @@ const styles = StyleSheet.create({
   },
   handleWrap: {
     alignItems: 'center',
-    paddingTop: 12,
-    paddingBottom: 4,
+    paddingTop: 10,
   },
+  /* 抓手条 54×4 r2 #C5C4C5（Figma 45:1209, 时间筛选弹框设计值; 当前全仓仅 TimeFilterPicker 使用 renderHandle） */
   handle: {
-    width: 36,
+    width: 54,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.border,
+    backgroundColor: Colors.handle,
   },
   header: {
     flexDirection: 'row',

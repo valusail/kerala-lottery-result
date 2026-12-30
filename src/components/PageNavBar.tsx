@@ -6,8 +6,8 @@ import { Colors, FontSize, FontWeight } from '@/src/theme';
 
 /**
  * 二级页（Stack 路由）公共顶部导航（设计 23:890 / 40:3992 / 160:773）：
- * 状态栏避让（insets.top）+ 高 44 白底行：左侧 24×24 chevron 返回（@x12）、
- * 居中标题 16/600（可带 12 号副标题），底部 1px 灰线。
+ * 状态栏避让（insets.top）+ 高 44 行（页底色）：左侧 24×24 chevron 返回（@x12）、
+ * 居中标题 16/600（可带 12 号副标题），行底部投影 0/1 r2 #000@10%（各设计页头行同规格，无灰线）。
  * 与 PageHeader（tab 页 Logo 头）互为姊妹组件，共用 safe-area 避让逻辑。
  * right 插槽用于 lottery-history 的绝对定位星标（right:12 top:6）。
  */
@@ -53,7 +53,8 @@ export function PageNavBar({
         )}
         {right}
       </View>
-      <View style={styles.divider} />
+      {/* 行底 4pt 设计阴影条（素材 40:4095 导出像素: 峰值 ~8.6% 高斯衰减, 像素级对齐设计; 顶部零阴影） */}
+      <Image source={Images.headerShadowStrip} style={styles.navShadowStrip} resizeMode="stretch" />
     </View>
   );
 }
@@ -70,6 +71,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingLeft: M,
     paddingRight: M,
+    /* 设计 40:4095/160:773: 导航行 375×44 填页底色 #EFF5F1 */
+    backgroundColor: Colors.background,
+  },
+  /* 导航投影（素材 40:4095 导出像素提取: 峰值 8.6%、3pt 内归零；整宽贴行底, 顶部零阴影） */
+  navShadowStrip: {
+    width: '100%',
+    height: 3,
   },
   /* 返回按钮（160:773：chevron 24 @x12，44 高行内垂直居中 → top:10） */
   back: {
@@ -104,9 +112,5 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: FontSize.sm,
     color: Colors.muted,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
   },
 });

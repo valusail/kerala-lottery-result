@@ -32,6 +32,306 @@
 
 ## 维护记录
 
+### 2026-12-30 奖级卡光晕图跨端铺满 + StyleSheet375 屏幕适配层
+
+**目标与风险**
+奖级卡（`PrizeTierCard`）顶部不规则光晕矢量图在 Web 端正常铺满整卡宽，但在 Android 模拟器/真机上"没撑开、没到右缘"。根因：卡壳 `card` 自带 `padding`，原生 Yoga 下 absolute 子元素的 `width:'100%'+left:0` 相对内容盒解析（被 padding 内缩），而 Web CSS 相对 padding 盒（铺满）。另外尺寸写死 px，窄屏/宽屏下比例漂移。
+
+**实际改动**
+
+- `src/lib/style-sheet-375.ts`（新增）：375pt 设计稿屏幕适配层。`StyleSheet375.create(styles)` 与 `useStyleSheet375(styles)`（随 `useWindowDimensions` 宽度实时更新）按 `screenWidth/375` 缩放所有"尺寸"数值键（width/height/min/max、top/right/bottom/left、margin*/padding*、borderWidth 及四边、borderRadius 及四角、fontSize/lineHeight/letterSpacing），颜色/flex/opacity/transform/百分比字符串保持不变；factor===1 时原样返回。
+- `src/components/PrizeTierCard.tsx`：全部样式改用 `StyleSheet375.create`，尺寸按设计稿 375 尺寸书写。光晕 `cardGlow`（absolute, top0/left0/width:100%）按 tier 取设计稿高度键（1st 132 / 2nd 97 / 3rd 97），`styles[glow.height]`；一奖金色带改为直接铺 `history-gold-bg` 整图（published），pending 仍用 `#FBC64E→#FBB40A` 渐变。padding 与光晕壳分离：`card` 壳无 padding（光晕直接挂壳上铺满），新增 `cardInner: { padding: 12 }` 承载内容。
+- `src/components/Skeleton.tsx`：详情页骨架同几何（`detailCard` 壳去 padding、新增 `detailCardInner: { padding: 12 }`，各奖级卡内容包进 inner），光晕 `detailGlow*` 同高度键，保证加载→出数据零漂移。
+
+**验证结果**
+
+- `pnpm typecheck` / Prettier / ESLint 三个文件全绿。
+- OnePlus 真机（`host.exp.exponent`）：1st 金带与 2nd/3rd 光晕均铺满到卡右缘，与设计稿一致；一奖金带显示 `history-gold-bg` 整图。
+
+**待跟进**
+
+- 无。用户已确认验收通过。
+
+### 2026-12-30 时间筛选弹框支持 min/max 越界置灰 + onDisable 回调；draw-list 日期选完即关弹框
+
+**目标与风险**
+
+- `src/components/TimeFilterPicker.tsx`：新增可选 `minDate` / `maxDate`（ISO 下限/上限，字典序比较）。越界日在日历网格置灰（`cellTextDisabled`：#8A918D + 0.45 透明度，跨月占位日同口径叠加），点击不触发 `onSelect`，改走新增 `onDisable(iso)` 回调（提示文案由宿主决定，组件内置 toast）；Today 按钮越界时同样走 `onDisable`。未传 min/max 时行为与改动前一致（check 页不传，无影响）。
+- `app/draw-list.tsx`：双日期 chip 联动——左侧弹框传 `maxDate=toDate`、右侧弹框传 `minDate=fromDate`，`onDisable` 内 `Toast.show`（on/after on/ before 口径文案）；两个弹框 `onSelect` 选完即 `setPicker(null)` 关闭（与 check 页同口径）。
+- 顺手修：footer Today `Pressable` 里遗留的 `{' '}` 显式空格在 RN Web 渲染为 `<Pressable>` 直接子文本，触发 "Unexpected text node" 报错，删除（Today 视觉无 gap 依赖，无变化）。
+
+**验证结果**
+
+- `pnpm typecheck` / `pnpm lint` 0 新增 error；`prettier --check` 两个改动文件通过。
+- Web 8099 实测 /draw-list：选 16/12/2026 为 from 后弹框关闭、chip 回显；打开右侧弹框 1–15 置灰、点击弹 toast 且选中态不变、16 起可正常选并关闭；对称地选了 to 后左侧 maxDate 生效。
+
+### 2026-12-30 Search 页 OR 分割线改渐隐线（13:1632/13:1631 渐变描边）+ Select Draw 滚到底去尾空隙
+
+**目标与风险**
+
+1. OR 分割线两侧原为普通 hairline 灰线（`Colors.borderSoft` 实色 1px）。对照 Figma DSL 13:1633：两条 Line（Line 351/Line 350，各 145×1）均为 1px 渐变描边，色值 #5E6662 不透明 → 同色透明；左线 180° 旋转，故实色端都朝 OR、外侧渐隐（对称）。改 `app/(tabs)/check.tsx`：两条线由 `View` 换为 `LinearGradient`（复用 `src/components/LinearGradient.tsx`，色 `#5E6662`→`#5E666200`，`start=[0,0.5] end=[1,0.5]`，左线反转），`orLine` 去掉 `backgroundColor`、保留 `flex:1 + hairlineWidth`。
+2. Select Draw 横滑行滚到末尾多出一截空隙：末卡 `drawItem.marginRight`（10）与容器 `drawRow.paddingRight`（8）在末卡之后仍占宽。间距只保留在「卡与卡之间」：`marginRight` 改为仅加在非末卡（内联条件样式），`drawRow` 清空；末卡贴齐内容右缘，与首卡贴左对称，`snapToInterval` 口径（卡宽+间距）不变。
+
+**验证结果**
+
+- Web 8098 实测 /check：OR 行计算样式为 `linear-gradient(90deg, rgba(94,102,98,0), rgb(94,102,98))`（左）与 `linear-gradient(90deg, rgb(94,102,98), rgba(94,102,98,0))`（右），h=1；Select Draw 行 7 张卡（内容宽 956 = 7×151 + 6×10），末卡右缘=内容右缘、滚到底（maxScroll 437）空隙 0。
+- 未验证：原生端 snap 行为未回归（`snapToInterval` 逻辑未动，间距口径一致，预期无影响）。
+
+### 2026-12-30 页头/导航行底投影改为「设计导出像素 PNG 条」（修 box-shadow 上缘渗色 + 观感太重）
+
+**目标与风险**
+延续上一条「页头/导航投影口径统一」：用户先反馈 box-shadow 在标题栏**顶缘**有渗色，再反馈阴影条**太粗太重**，最后要求「把设计稿的阴影导出成背景图片放上去」。方案收敛为：从 Figma 40:4095 节点导出像素（@4x，含 4pt 阴影溢出区），在左侧空白列定位行底真实边界（y=179 以下才是纯阴影，176..179 是行自身不透明像素），提取阴影 alpha 曲线重采样为 1125×9 @3x 黑+alpha PNG（`assets/images/header-shadow-strip.png`，显示 375×3pt）；再整体减淡 50%（峰值 8.6%→4.3%）以匹配用户「比设计略轻」的观感口径。`PageHeader`/`PageNavBar` 的 `LinearGradient` 渐变条全部替换为 `<Image source={Images.headerShadowStrip} resizeMode="stretch">`（整宽贴行底、顶缘零阴影、物理上不可能上渗），删除 `Gradients.headerBottomShadow` token 与两处 LinearGradient 引用。
+
+**验证结果**
+
+- `pnpm typecheck`、改动文件 ESLint/Prettier 全通过；两组件无残留 LinearGradient/boxShadow/elevation。
+- Web 8091 热更新实测（/check）：阴影条为 `header-shadow-strip.png` 图片（h=3pt、整宽 stretch），DOM 无 linear-gradient 残留；页头顶缘 0 阴影、底缘一条 3pt 淡影（峰值 4.3%）。未验证：原生端图片 stretch 在不同 DPR 下的表现（3x 素材在 1x/2x 屏会下采样，预期观感不变）。
+
+### 2026-12-30 奖级卡光晕图改「外层 View 100% 宽 + aspectRatio、图片铺满」（修 Android「背景图没撑开/消失」）
+
+**目标与风险**
+用户反馈：详情页奖级卡顶部不规则光晕（`prize-card-glow-1st/2nd/3rd`，设计 Rectangle 34625180 矢量 @3x 导出，1047×396 / 1047×291）在 Web 端正常、Android 端位置不对、没有撑开。
+
+- 旧写法：`position:absolute; width:'100%'; height:132/97(写死)` + `cover`。卡宽随屏变化（Web 375 屏 ≈325pt、模拟器 411dp ≈361pt、真机 412dp ≈385pt）与写死高度组合后 `cover` 裁切方向两端不同，光晕落点错位。
+- **踩坑（本轮中途误判，已纠偏）**：第一版改为「绝对定位 Image 直接 `width:'100%' + aspectRatio`」，原生 Yoga 对绝对定位项的百分比宽解不出高度，`aspectRatio` 塌 0 → 光晕在 Android 上整张消失（比原状更糟，Web 不受影响）。真机量像素（金色带上方区域全纯白）确认。
+- 最终口径（用户指定）：外层 View `width:'100%' + aspectRatio`（高度随宽自适应、不写死），图片 `width/height:100%` 铺满外层——图片本身始终有明确宽高；绝对定位在外层 View 上（宽高均为实值语义，原生可解）。
+
+**实际改动**
+
+- `src/components/PrizeTierCard.tsx`：`GLOW` 表 `{img, h:132/97}` → `{img, ratio: 1047/396 或 1047/291}`；光晕由裸 `<Image>` 改为外层 `<View style={[cardGlow, { aspectRatio: glow.ratio }]}>` + 内层 `<Image style={cardGlowImage}>`（100%×100%）。`cardGlow` 保持 `absolute; top:0; left:0; width:'100%'`。
+- `src/components/Skeleton.tsx`（`DetailSkeleton`）：1st/2nd/3rd 三处 `detailGlow` 同口径改外层 View + aspectRatio + 图片 100%/100%（骨架与真实卡同铺法，加载→出数据零跳动不变）。
+
+**验证结果**
+
+- `pnpm typecheck`、ESLint 改动文件 0 报错通过；Prettier `PrizeTierCard.tsx` 通过（`Skeleton.tsx` 的 2 处违规为既有行，非本次改动，未整文件重排）。
+- OnePlus 真机（CPH2719，3× 密度，无线 adb，Expo dev client）：Reload 拉新 bundle 后逐卡像素量取——1st 卡金色斜切光带、2nd/3rd 卡 swoosh 光晕均正常渲染，金色带上方区域由全白变为与 Web 同量的着色像素；三卡滚动核对无塌高/缺图。
+- 过程勘误：本轮一度把「奖杯位置对上」误报为验证通过（未核对光晕本体像素），后经真机像素量取发现光晕实际塌 0，已按用户口径重做并真机确认。
+- 未验证：iOS 端（同源布局，理论上等价）；Web 端未回归（外层 View 包一层不改渲染几何，Web 上 100%+aspectRatio 与原绝对定位 Image 等效）。
+
+### 2026-12-30 页头/导航投影口径统一：首页无投影、其余 tab 页 + 二级页带下缘投影
+
+**目标与风险**
+用户口径（设计稿为准，但首页按用户单独要求去投影）：标题栏只在下缘有投影、上缘不要。改动 `PageHeader`（`showShadow = !withBand`，首页不带、Search/Lotteries/Settings 带）与 `PageNavBar`（二级页导航常带投影）；投影规格由 `0 1px 2px` 改为 `0 1px 2px -1px`（负 spread 把上缘渗色裁掉，顶部零、底部 ~2px），web `box-shadow` 与原生 `shadowOffset/radius/elevation` 同步。二级页 `PageNavBar` 投影从 `row` 上移到 `wrap`（含状态栏避让区），`row` 仅保留页底色底。删除旧的 `withDivider`/`withHeaderShadow` props 与 `divider`/`navDivider` 灰线样式，四个 tab 页 `<PageHeader>` 统一无参调用。顺带把语言弹框从 `PageHeader` 内部挪到 `app/(tabs)/_layout.tsx` tab 根层渲染（修掉第三行被页面内容盖住的问题），并加 `useEffect` 在切 tab 时自动收起弹框。
+
+**验证结果**
+
+- `pnpm typecheck`、改动文件 ESLint/Prettier 全通过。
+- Web 8091 逐页实测（box-shadow `rgba(0,0,0,0.1) 0px 1px 2px -1px` 探测）：首页 `/` 页头无投影；`/check`、`/history`、`/settings` 页头及 `/draw-list` 二级页导航均带下缘投影、无 1px 灰线。像素采样确认下缘外 3px 有阴影（236<底色 239）、8px 外回归底色，上缘数学零扩展。弹框三行（Chinese/English/ഭാഗ്യതാര）在 /check、/history 均齐全，第 3 行中心命中弹框自身（不再被 Bumper 卡盖住）。未验证：原生端 elevation 上缘表现。
+
+### 2026-12-29 首页语言选择气泡（设计 66:5083）+ 页头语言状态抽 App 级共享
+
+**目标与风险**
+对照 Figma 66:5083 完成语言选择气泡：点击页头语言胶囊弹出 3 行（Chinese/English/ഭാഗ്യതാര，顺序按 DSL），选中行浅绿底 #E8F3EB r6 + 绿对勾 14×14（素材 66:5092 @4x，`assets/images/ic-check-green.png`），卡片 131×122 白底 r10 投影 (-1,2) r1.4 #000@10%，顶边=安全区 top+54、右缘距屏 12（与胶囊同列）；蒙层点击关闭；选择持久化到 AsyncStorage（key `@kerala-lottery:language`，默认 english）。用户指出四个 tab 页头是同一组件后，进一步重构：语言选项文案/持久化收敛到 `src/lib/app-language.ts`，`LanguageProvider`+`useAppLanguage`（`src/lib/language-provider.tsx`）在 `app/_layout.tsx` 挂载为 App 级单一数据源，`PageHeader` 内置胶囊点击、气泡与蒙层（删掉原 `language`/`onLanguagePress` props），四个 tab 页 `<PageHeader>` 零接线、共享同一份语言与气泡状态；`app/(tabs)/index.tsx` 清掉页内语言 state。
+
+**验证结果**
+
+- `pnpm typecheck`、改动文件 ESLint/Prettier 通过（仓内 `Skeleton.tsx` 既有 `withIcon` 类型错误与本次无关，未改）。
+- Web 8091 浏览器实测：气泡几何（131×122 / r10 / 右距 12 / 行 34 间距 4 / 顶距胶囊 9）与设计一致；选 Chinese 后胶囊文案同步、选中行背景 #E8F3EB+绿对勾、reload 后保持；Settings 页胶囊跨 tab 同步为 Chinese 且气泡可开；蒙层点击关闭。figma-ui-fidelity 脚本验收 100 分（`.ui-verify/language-bubble/`）。未验证：原生端气泡（蒙层高度用 `useWindowDimensions`，原生行为未实机核对）。
+
+### 2026-12-29 时间筛选弹框 Clear 改为同时关闭弹框
+
+**目标与风险**
+用户口径：点 Clear 不只清选中态，同时收起弹框。改动仅在 `TimeFilterPicker` footer 的 Clear 按钮回调追加 `onClose()`，宿主无需变更；Today 行为不变（选今天后保持打开）。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint` 通过。未验证：浏览器实机（同目录 dev server 被他会话占用，改动为单次回调调用，风险低）。
+
+### 2026-12-29 时间筛选弹框箭头按最近 3 年窗口边界禁用
+
+**目标与风险**
+用户口径：年窗口固定为最近 3 年（2026 → 2024–2026），日视图左右箭头不能再越出窗口（此前 2026年12月点右会翻到 2027，2024年1月点左翻到 2023）。风险：宿主 `value` 可能落在窗口外（如 2023 的日期），初始视图需夹回窗口内，否则禁用判断失效。
+
+**实际改动**
+
+- `src/components/TimeFilterPicker.tsx`：
+  - 年窗口 `years` 提升到组件顶部（按 Asia/Kolkata 当前年 `[cur-2, cur-1, cur]`），新增 `inWindow` 判定；`value` 落在窗口外时初始 month/year 回落当前年月。
+  - `canGoPrev`/`canGoNext`：窗口最早月（如 2024年1月）禁左、最晚月（2026年12月）禁右；`changeMonth` 内同步加硬守卫（越界直接 return）。
+  - 两个 chevron 按钮加 `disabled` + `accessibilityState.disabled`；`MonthChevron` 折线禁用态描边由启用色 `#008365`（accent）改为 tinycolor 派生浅灰 `CHEVRON_DISABLED = new TinyColor(muted #5E6662).mix(white, 55)` → `#B7BAB8`（保持 muted 灰调不漂色）。依赖新增 `@ctrl/tinycolor`（v4 为命名导出 `TinyColor` 类，无默认导出）。
+  - `expandYearOf` 改用 `inWindow`（年月面板展开回落逻辑不变）。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint` 通过；`pnpm format:check` 仅报既有 `src/components/Skeleton.tsx`（非本次改动文件）。
+- 未验证：浏览器/模拟器实际渲染（本会话连不到他会话在跑的同目录 dev server）。
+
+### 2026-12-29 时间筛选弹框年列表改为最近 3 年（按当前时间固定推导）
+
+**目标与风险**
+用户口径：年月手风琴的年份要「最近 3 年、固定根据当前时间」（当前年 2026 → 2024/2025/2026），不能再随面板查看年漂移成 2026~2029。风险：日视图仍可翻月越过 3 年窗口（如停在 2023 或 2027），此时查看年不在年列表内，进入年月面板需有回落展开逻辑，不能展开到不存在的年块。
+
+**实际改动**
+
+- `src/components/TimeFilterPicker.tsx`：
+  - 年列表 `years` 改为按 `todayInBusinessTz()` 当前年（Asia/Kolkata）推导 `[cur-2, cur-1, cur]`，与面板内查看年无关。
+  - 新增 `expandYearOf()`：进年月面板展开当前查看年块；查看年不在最近 3 年列表内时回落到最后一块（当前年）。`visible` 渲染期同步块与 `toggleView` 两处统一走该函数。
+
+**验证结果**
+
+- `pnpm typecheck` 通过；`pnpm lint` 通过；`pnpm format:check` 仅报既有的 `src/components/Skeleton.tsx`（非本次改动文件）。
+- 未验证：浏览器/模拟器实际渲染（本会话连不到他会话在跑的同目录 dev server；改动为纯列表数据源，风险低）。
+
+### 2026-12-29 时间筛选弹框按交互原型简化：去左右滑切月，仅按钮切换 + 按钮切换才有动画
+
+**目标与风险**
+交互原型口径：时间筛选弹框不做滑动切月，只保留左右 chevron 按钮，且「切换的时候才有动画」。此前工作区存在一份未完成的多会话 WIP（引用未定义的 `regionY`/`MAX_GRID_H`/`shiftRestOf`/`REGION_SETTLE_MS`/`lerpHeight`，typecheck/Metro 导出失败），一并清除。风险：切月入口收敛到按钮后，Today/年月选月等非按钮路径需保持直接就位（不播切月动画），且动画期间连按不抖。
+
+**实际改动**
+
+- `src/components/TimeFilterPicker.tsx`（以 304f850 已提交版本为基线整体重写）：
+  - 删除整套左右滑切月机制（`PanResponder` 轨道、上/当/下月三联轮播 `maskW`/`swipeX`/`renderPage`、100ms 待切换窗、`useLayoutEffect` 复位等全部移除），日期网格恢复单月重建。
+  - 新增按钮切月动画 `flipMonth`：换月后整月网格（星期表头 + 日期）从目标月方向平移 ±32px 并 260ms 淡入（`Animated.timing`，translateX/opacity 均原生驱动，真机丝滑）；「上一月→右入 / 下一月→左入」方向随切换方向取反。
+  - `flipLockRef` 锁：动画进行中的按压直接忽略，避免中途改向导致双动画叠加。
+  - 月份/年份状态在组件内持久：标题切换面板（日视图 ↔ 年月手风琴）不重置 month/year，进来仍是上次停的月份（如停在 2027年10月，再次打开还是 2027年10月）；进年月面板时展开「当前查看月份所属年」的年块（`toggleView` 进面板前 `setExpanded(year)`）。
+  - `pickMonth` 补传年份（年月面板选「2027 块的 Oct」→ 日视图直接停在 2027年10月，不再停在原年份的同月）。
+  - 非按钮路径（Today、年月选月、首次进入）直接就位，不播动画，符合「切换的时候才有动画」。
+  - 手风琴展开/收起（年行点击）同步去掉 height/rotate 动画，改本地直切：展开年的月份网格整块挂载/卸载（固定高 `MONTH_GRID_OPEN_H`），年行折线用静态 `transform: rotate(180deg)` 区分朝向，互斥逻辑（同时只展开一个）保留。
+  - 抓手条/下拖关闭：重写时误把抓手改回组件内自绘 `Pressable`（不可下拖）；现接回 Popup `renderHandle` + `dragToDismiss`, 且按用户口径把下拖手势从「仅抓手」挪到**整个面板容器**（`content` Animated.View 挂 `panHandlers`, 不含背景遮罩）：面板空白区（星期表头/分割线/footer/边距）向下拖过 120px 或速度 >0.8 即跟手滑出关闭；抓手恢复为独立 `Pressable`（点按即关, 原有行为保留）；面板内轻点/小位移一律回弹（防止点日期误关弹框）。
+  - 保留：年月手风琴视图、选中态以宿主 `value` 为唯一来源、Clear/Today footer、设计稿色值与几何（45:1037/45:1708 DSL 不变）。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 全部通过（重写前工作区该文件 typecheck 失败，现已恢复）。
+- 未验证：浏览器/模拟器逐帧观感（本会话 Browser 预览连不到另一会话在跑的同目录 dev server；动画为纯 transform/opacity 原生管线，与既有手风琴动画同源，风险低）。
+
+### 2026-12-29 底部标签栏对齐 Figma 11:176（去灰色上边线，确认为纯平无阴影）
+
+**目标与风险**
+用户要求标签栏对齐设计稿 `Kerala Lottery` 11:176：去掉顶部灰色横线，并确认是否需要阴影。共享组件改动影响四个 tab 页，风险低但需整体验证。
+
+**实际改动**
+
+- `src/components/TabBar.tsx`：`styles.bar` 删除 `borderTopWidth: StyleSheet.hairlineWidth` 与 `borderTopColor: Colors.border`，仅保留白底 + 上下 8pt padding。
+- 设计依据：Figma REST 取 11:176 节点数据，根 frame 白底，`strokes: []`、`effects: []`（无阴影/无描边），导出参考图（`tmp/ref-tabbar-11-176.png`）确认为纯平白底。选中态品牌绿 #075B49（r=0.0274/g=0.3569/b=0.2863），未选中灰绿 #5E6662。
+
+**验证结果**
+
+- Web 8090 实测标签栏容器计算样式：`border-top-width: 0px`、`box-shadow: none`、白底、高 60px，与设计稿一致。
+- 四 tab 截图检查：无灰线、无阴影，选中/未选中态图标与文案颜色不变。
+
+### 2026-12-29 首页局部骨架屏（仅接口数据区占位，静态卡面/广告/标题不动，数据到位零抖动）
+
+**目标与风险**
+首页原先 `today.isLoading` 时整段 Explore 区被 `ListSkeleton`（灰块列表）替换，与真实卡片结构不一致，数据到位瞬间布局跳动。要求：骨架只覆盖需要接口的数据位，底部卡面图、广告卡、标题、底部 Tab 全部保持不动。风险：骨架卡宽高比与真实 `LotteryCard`（170:125）不一致会导致替换时仍抖动；Today 卡数据区（彩种名/状态 pill/meta 行/白卡文案/source 行）分散绝对定位，灰块需逐位对齐。
+
+**实际改动**
+
+- `src/components/Skeleton.tsx` 新增 `LotteryCardSkeleton`：外层与 `LotteryCard` 完全同口径（`width:'100%'` + `aspectRatio:170/125` + 同 `exploreCardFace` 卡面整图 + `overflow:hidden`），仅在数据文字位叠灰块——顶行状态灰条/徽章（同 topRow 6.4%）、中部三行灰块（对齐 name/week/drawNo 百分比基线）、票条日期灰块（对齐 stripRow 84%，白色半透明叠绿票条上）。
+- `src/components/TodayDrawCard.tsx` 新增 `loading` prop：`true` 时静态层（金底图/白卡底板/票券插画/图标/"Today's Draw" 文案）照旧渲染，数据位（彩种名/状态 pill/meta 行/白卡文案/source 行）替换为同位灰块；文案默认值不变。
+- `app/(tabs)/index.tsx`：Explore 区 loading 分支由 `ListSkeleton rows=3` 换为「`styles.grid` 双列 × 3 行 `LotteryCardSkeleton`」（与真实卡片同一套网格样式，行距列距列宽完全一致，替换无位移）；`TodayDrawCard` 传 `loading={today.isLoading}`；广告区 loading 时整卡换 `AdCardSkeleton`（351:80 同宽高比 + 左上 AD 角标保留），错误/空态分支不动。
+- 骨架细节三轮反馈收敛：①Explore 中部灰块 Android 上被顶左（auto 宽度父容器上 Android Yoga 解析不了子块百分比宽）→ 改「整行 absolute 容器 + 显式宽度（left 5.88% + width 88.24%）+ justifyContent:center」；②Today 白卡补第二行（副标题位）灰块；③扫光动画按 antd 式「光线划过」实现：灰底块内叠「透明→浅白→透明」光带循环平移。动画循环踩坑：`Animated.loop` + 手动 `setValue(0)+start` 重启在 native driver 下有竞态，跑一轮后冻结——改为 `Animated.loop(Animated.sequence[0→1, 零时长复位到 0])`，Web 实测 10 采样 7 个不同位移值持续循环；光带宽度随块 onLayout 实测（块宽 35%），峰值 0.08、周期 2000ms（antd 式克制），色统一默认浅灰（`Colors.surfaceAlt`），无自造色值。
+- draw-list/draw-detail 同口径处理：draw-list 加载分支换 `LotteryCardSkeleton` 双列 4 行（同一套 grid 样式），`scrollEnabled={!results.isLoading}`；draw-detail 内容区恒为 ScrollView（骨架/错误/数据同容器不跳动）+ 加载期禁滚，骨架用 `DetailSkeleton` 按状态分变体（full 全量奖级卡 / partial 无 Find your number+单卡 pending / pending 无奖级卡+空态区 / unknown 兜底）；首页/draw-list/lottery-history 三处跳转统一带 `status/name/drawNo` 路由参数，详情页导航栏标题与骨架标题加载期直接出真实文字（不再占位）；`+html.tsx` 全站隐藏滚动条（scrollbar-width:none + ::-webkit-scrollbar）。
+
+**验证结果**
+
+- `pnpm typecheck` / `eslint`（改动文件）/ `prettier --check` 全部通过。
+- Web 端（8098 dev server，mock 延迟窗口内采样）：45 个骨架块（Explore 6 卡 × 顶行/名称/星期/期号/票条 + Today 7 位 + 广告 1 卡）；Explore 中部三行灰块左右 gap 逐卡对称（如名称行 lg=105/rg=105、星期行 149/149、期号行 114/114），Android Yoga 贴左问题确认修复；扫光带 transform 8 次采样 8 个不同值，确认循环移动；AD 角标在广告骨架上正常展示；Today 金底/白卡/票券插画、标题、Tab 均不动；加载完成后数据原位替换，无整页结构跳动。
+- 未验证：Android/真机端未复跑（布局为同源百分比定位 + native driver transform，Web 已等效验证；原生端按惯例以 Android 模拟器抽查为准，待提交前补查）。
+
+### 2026-12-29 详情页骨架尺寸逐卡核对（参考首页口径，draw-detail 为主）
+
+**目标与风险**
+用户反馈「骨架屏好多尺寸和原页面元素对不上，要参考首页那种（灰块紧贴真实文字位、尺寸贴近真实内容）改其他页面，主要改 draw-detail」。首页 Today/Explore/广告骨架保持用户已确认版本不动（本轮一度误改 TodayDrawCard/Explore 骨架 top 与宽度，已还原）。风险：详情页 `DetailSkeleton` full 变体按「9 档补足」拍脑袋写卡数/行数，与 mock `res_bt_85` 真实数据（Consolation 在 2nd/3rd 前、4th=15 号 4 行、5th=6 号 2 行、6th=24 号 6 行、7th=10 号 3 行、9th=1 号）不一致，且芯片首行缺 headToRow(12) 上边距，数据到位后整卡高度跳 15~30px。
+
+**实际改动**（仅 `src/components/Skeleton.tsx` 的 `DetailSkeleton` 及其辅助组件）
+
+- 奖级卡区按 mock 真实数据逐卡重写：1st（图标头+金带内大号号占位+地区）→ Consolation（2/行系列号 2+1）→ 2nd/3rd（图标+地区长号行）→ 4th（4/行×4 末行 3）→ 5th（4/行×2 末行 2）→ 6th（4/行×6）→ 7th（4/行×3 末行 2）→ 9th（4/行×1 末行 1）；新增 `ChipsRow4`（4/行，行距 6、首行距头 12）与 `ChipsRow2`（2/行，行距 10、首行距头 12），`DetailCardHead` 支持 `labelW/amountW` 按各档真实档位名/金额宽度取值。
+- meta 行改整段占位（真实 `metaLine` 为单行 "21/12/2026 · BT-85 · 3:00 PM IST"：drawNo 已知出真实文字 + 日期/时间合段灰块 140px）；Find 区输入框占位 180px、hint 170px（真实 hint 为单行 10 号灰字，marginTop 14）。
+- About 区由灰块 4 行改为直接渲染 draw-detail 同款真实文案（静态文案不依赖接口，出数据后零变化）；新增 `detailAboutBody` 样式（12/muted/行高 16）。
+- 首页边界：`src/components/TodayDrawCard.tsx` 曾被误整体 `git checkout` 还原到 HEAD（丢失 loading 功能），已按用户确认版本重建；`LotteryCardSkeleton` 中部三行 top（33.6/48.8/64%）与宽度（52/32/48%）保持用户确认版。
+
+**验证结果**
+
+- `pnpm typecheck` / `eslint`（Skeleton.tsx、TodayDrawCard.tsx）通过；mock 延迟已还原 350ms。
+- Web 端（8098 dev server，mock 延迟拉长到 20s 窗口采样）：详情页 full 变体 9 张骨架卡高度 `[141,134,99,99,214,130,298,172,88]` vs 数据态真实卡 `[143,137,99,99,217,133,301,175,91]`，逐卡差 0~3px（此前差 15~30px），加载→出数据基本无纵向跳动；首页 Today 卡 8 个灰块位置/尺寸与确认版一致（name 506×24、pill 4+56、meta 54/44、白卡 433/279、source 402）。
+- 未验证：partial/pending 变体未单独跑浏览器（结构同源，风险低）；Android/真机未复跑。
+
+### 2026-12-30 详情页骨架收敛终稿（静态层原位 + 数据位灰块，逐卡高度 diff=0；Consolation 11 项）
+
+**目标与风险**
+用户多次反馈「骨架不在原有位置、数据出来必然抖动」「每个奖级卡高度对不上、按钮跑位」「Consolation 设计稿是 11 个、骨架也要 11 个」。此前 `DetailSkeleton` 逐卡照抄但**内部尺寸靠估**（金额灰块贴标签、Find 输入框多 8px 上距、`styles.detail` 与 ScrollView `contentContainerStyle` 叠加 padding、Consolation 只有 3 项）→ 累积纵向漂移 16~56px。风险：改为「静态层原位 + 数据位灰块」口径后需保证每个静态元素（光晕/奖杯/奖牌/档位名/金带奖杯/输入框）与 `PrizeTierCard`/`draw-detail` 逐像素同素材同定位，否则仍是另一种错位。
+
+**实际改动**
+
+- `src/components/Skeleton.tsx`（`DetailSkeleton` 及其 helpers 全部重写）：
+  - 口径对齐首页 Today 卡——**静态层原位真实渲染**：奖级卡白卡+光晕（1st h132 / 2nd·3rd h97，同 `PrizeTierCard` cardGlow）、1st/2nd/3rd 奖杯/奖牌图标、档位名真实文字、1st 金色带用真实素材（`firstBand` 奖杯/光弧 或 pending 态 `detailBanner` 三件）、Find 区真实标签+白输入框+放大镜+占位文字；**数据位灰块**：金额（头行右缘）、金带内大号号码、地区、芯片。
+  - 头行 `detailHead` 加 `space-between`（与真实 `PrizeTierCard head` 一致），金额灰块 `flex:1` 容器内 `flex-end` 右对齐 → 贴卡右缘（实测 right gap 13px = 12 内边距 + 1 边框）。
+  - 副标题（meta 行）整行单一灰块（宽 190 高 14，与真实 metaLine 同位同高，出数据后原位替换）。
+  - 按钮改灰块（partial 描边 h46 / 其余 h44，marginTop 23 同 `draw-detail verifyBtn`）。
+  - Find 输入框去掉误加的 `marginTop: 8`（真实 `finderInput` 紧跟 label mb7、无上距）；hint 灰块 h12 对齐真实行高。
+  - `styles.detail` 根节点 padding 清空（外层 ScrollView `contentContainerStyle` 已提供 12/16/24，叠加一遍会让整块下偏 16px、内缩 12px——这是之前「整列漂移」的主根因）。
+- `src/api/mock.ts`：Consolation 号码 3 → **11**（5 组 BL/BM + 末行 1 个 BL，对齐设计稿 11:2241 红框）；`Skeleton.tsx` 骨架 Consolation 同改 11 个芯片（`ChipsRow2` ×5 + `short={1}`），骨架与数据态同行数。
+
+**验证结果**
+
+- `pnpm typecheck` / `eslint`（改动文件）通过；mock 延迟已还原 350ms。
+- Web 端（8098 dev server，20s mock 窗口 A/B 实测，res_bt_85 full 态）：9 张卡骨架态高度 `[143,321,99,99,217,133,301,175,91]` = 数据态同序 9 张卡高度，**逐卡 diff 全 0**；Consolation 骨架 11 芯片 = 数据 11 芯片。锚点 name/finder/meta 骨架与数据 top 一致（diff 0），卡后按钮/About 自然落位。
+- 未验证：partial/pending 变体本轮未单独 A/B（partial 态 1st 卡 pending 头/金带素材同 `PrizeTierCard` 同源）；真机未复跑。
+
+### 2026-12-29 首页/Result 双列卡布局修 Android（Yoga 换行 + 字体下移 + 卡面图铺满 + 撕票缺口真透明）
+
+**目标与风险**
+Android（Expo dev client 连本地 Metro）三处偏差：①Explore 双列卡原生 Yoga 不解析 `calc()`/不信任 `flexWrap+flex:1`，卡片在 Android 上不可见或挤成一行；②固定高容器内居中文字被 Android `includeFontPadding` 默认度量边距顶偏下（Web 无此度量）；③Today 白卡缺口与 Explore 绿票条原先代码拼（白圆/虚线叠层），背景变化时穿帮。风险：卡面烘焙图（Figma 导出）宽高比与卡片容器不一致时 `cover` 裁切/`stretch` 变形，需逐元素对照设计 DSL 调位。
+
+**实际改动**
+
+- 网格：`src/utils/format.ts` 新增 `chunkPairs`（每 2 个一组分行），`app/(tabs)/index.tsx` 与 `app/draw-list.tsx` 改用「行容器 `flexDirection:row` + `columnGap` + 列 `flex:1`」渲染双列，宽度随屏宽自适应（左右外边距 10、列距 8、行距 10），末项不足 2 个留同宽占位列。
+- 卡组件：`LotteryCard`/`TodayDrawCard` 宽度自适应（`width:'100%'`）+ `aspectRatio`（170:125 / 351:174）等高比，子元素百分比定位、字号固定 pt；卡面整图（`explore-card-face.png` = Figma 13:513，白身+绿票条+虚线+水印）与白卡底板（`today-card-whitecard.png` = 12:387）宽高 100% 铺满、`resizeMode=cover`；`AdCard`/`PrizeTierCard` 等固定高居中文字补 `includeFontPadding:false`。
+- 素材：`explore-card-strip.png` 换 Figma 13:522 导出（当前卡面已整图烘焙，strip 图仅 draw-detail 等旧引用）；`explore-card-face.png` 按用户口径后处理——撕线两端浅灰圆（设计 13:440/441 的 #D9D9D9 圆点）置为透明，缺口透出页面背景；两图 PNG 重编码（去 Figma 导出附带的 gAMA/tEXt chunk）。
+- `LotteryCard` 卡片容器去掉 `backgroundColor`，缺口处直接透页面背景。
+
+**验证结果**
+
+- `pnpm typecheck` / `prettier` / `eslint` 通过（工作区另有另一会话未完成的 TimeFilterPicker/Popup 报错，非本次文件）。
+- Android 模拟器（pixel7_android35，本地 Metro `exp://` 直连）逐卡核对：双列一行两卡、Today 白卡缺口/竖虚线/奖杯位、Explore 绿票条+撕线缺口+票条日期均渲染；缺口区像素确认透出页面背景（非白）。
+- 未验证：真机（用户 OnePlus 无线调试未接入 adb，按用户口径以模拟器等效）；Web 端未回归双列网格（改动为原生 Yoga 兜底，Web 布局同源应等价，待提交前抽查）。
+
+### 2026-12-29 时间筛选弹框真机 6 点反馈修复（自然行数/选中不迁移/快滑闪动/选即关/底部避让/手柄下拖）
+
+**目标与风险**
+OnePlus 真机（无线 adb，Expo dev build）反馈 6 点：①网格被固定补满 6 行，要求按自然行数（4/5/6 行）展示并保留切月高度动画；②切月时溢出格（前后月占位）误高亮/可选中，且切到无 29 日的月后无法点选；③快速滑动切月仍闪旧月；④选中日期后弹框应直接关闭并回显；⑤Popup 未避让 Android 系统导航栏；⑥带手柄的弹框需支持下拖关闭。风险：③涉及「换月重渲染」与「轨道复位」的帧序竞态；⑤嵌套 SafeAreaProvider 在 Modal 内的 insets 在 Android 上不可靠。
+
+**实际改动**
+
+- `src/components/TimeFilterPicker.tsx`：
+  - ①`buildCells` 补满条件由「7 的倍数且 ≥35 格」改回「仅 7 的倍数」，各月按自然行数渲染；切月高度动画（`dayGridH` 220ms）保留。
+  - ②溢出格（`out=true`）只渲染灰字、不可点、永不套选中态（选中态 = 宿主 `value` 精确匹配当月真实 ISO），切月不再「迁移」选中；无该日的月份任意日均可点选。
+  - ③`onMoveShouldSetPanResponder` 加 `!swipeBusyRef.current` 门控：翻月动画期间新手势不再被 `grant→swipeX.setValue(0)` 打回旧月居中（此前二指/快速连滑 Dec→Nov 会闪 12 月一帧）；翻转保持原生驱动（translateX 走 UI 线程）+ `useLayoutEffect` 复位 `swipePendingRef` 的组合不变。
+  - ④`selectDate` 行为不变（回调宿主），关闭改由宿主 `onSelect` 一并关弹框（见下）。
+  - 抓手条（54×4 #C5C4C5，容器 paddingTop 10）从组件内自绘迁到 Popup 的 `renderHandle` + `handleStyle`/`handleWrapStyle` 覆盖口，并开 `dragToDismiss`。
+- `src/components/Popup.tsx`：
+  - ⑤底部避让改为三路取最大：嵌套 Provider 实时 `insets.bottom`（`safeBottom`）+ 启动 `initialWindowMetrics.insets.bottom`（`sysBottom`，Android = 系统导航栏高）+ 下限 16。真机 logcat 实测：手势导航机 `safeBottom=16/sysBottom=16`，footer 不再贴住/被系统栏压住。
+  - ⑥`dragToDismiss` 真正接线完成：内容 `transform` 追加 `translateY: dragY`（跟手），手柄加 `dragResponder.panHandlers`；同时手柄改 `Pressable`（`onPress=closePopup`）保留点按关闭。新增 `handleStyle`/`handleWrapStyle` 两个外观覆盖 prop。
+- `app/(tabs)/check.tsx`：④`onSelect` 改 `(iso) => { setDrawDate(iso); setDatePickerOpen(false); }`——选中即关弹框回显。
+
+**验证结果**
+
+- `pnpm typecheck` / eslint 两文件 0 报错 / prettier 通过（临时调试 log 已移除）。
+- OnePlus 真机（Expo dev build 热更）逐项实测：①December 2026 渲染 5 行自然网格（非 6 行）；②溢出格 1/2/3（1 月）灰色不可选、仅 9 号高亮，切月后无迁移选中；③连续 3 次快速左滑 Dec→Mar 2027 落定稳定、无旧月闪帧；④点 16 → 弹框立即关闭、页面 Draw Date 回显 2026/12/16；⑤footer（Clear/Today）抬到系统手势条上方；⑥从手柄向下滑 → 弹框下移跟手并关闭回 Search 页。
+
+**待跟进**
+
+- ③的「无闪帧」为快速连滑目视结论（静态截图无法证明逐帧），若后续仍偶现，优先查 `useLayoutEffect` 复位与原生驱动完成回调的帧序。
+- 3 键导航机型的 `insets.bottom`（≈48）未实测，当前三路取最大公式理论上覆盖；有 3 键机型时抽查一次即可。
+
+### 2026-12-29 Search 页票号 OCR：拍照上传后端识别（撤销端侧方案）
+
+**目标与风险**
+用户要求 Search 页 Ticket Number 输入框旁相机按钮：拍照识别票号回填。口径经历两轮调整——先做端侧免费方案（Web tesseract.js + 原生 ML Kit），随后用户撤销端侧实现，**统一改为拍照把照片传给后端识别**。当前 `POST /api/v1/ocr/ticket` 为客户端侧按网关规范预定义的端点（契约 v1.3.0 尚无此端点），后端实现前 test 包走 mock 占位票号。
+
+**实际改动**
+
+- 依赖：保留 `expo-image-picker`（取图）；移除端侧识别依赖 `tesseract.js`、`@infinitered/react-native-mlkit-text-recognition`。
+- 新增 `src/services/ticket-ocr.ts`：`pickTicketImage`（`launchCameraAsync`，Web `<input capture>` / 原生系统相机相册，`base64: true` 供 Web FormData 构造 Blob）；`scanTicketNumber`（取图 → 组装 `FormData(file)` → `fetchTicketOcrApi` → 返回识别票号/候选；取消取图静默，失败/无结果 Toast 兜底）。
+- `src/api/results.ts` 新增 `fetchTicketOcrApi(formData)`：`POST /api/v1/ocr/ticket`，multipart/form-data（`client.ts` 已有 `data instanceof FormData` 分支，无需改动）；`src/api/ts/result.ts` 新增 `TicketOcrResponse`（`ticket`/`candidates`/`rawText`）；`src/api/mock.ts` 新增 `/ocr/ticket` 命中分支（固定票号 `BT 236935` 占位，便于 test 包验证回填链路）。
+- `app/(tabs)/check.tsx`：相机钮 `onScan` 调 `scanTicketNumber`，识别成功回填输入框并提示"请核对"；多候选弹 `Popup` 选择（`ocrCandidates` 状态 + 候选列表样式）。识别结果**始终可编辑**，用户核对后手动点 Check，避免识别错读导致查奖假阴性。
+
+**验证结果**
+
+- 本文件相关改动（`src/services/ticket-ocr.ts`、`src/api/results.ts`、`src/api/ts/result.ts`、`src/api/mock.ts`、`app/(tabs)/check.tsx`）：`pnpm typecheck` 无新增报错、`npx prettier --check` 通过。
+- 遗留（非本次引入）：工作区存在其他并行改动的未提交文件（`TimeFilterPicker.tsx` 处于编辑中状态，`swipePendingRef` 未定义导致 typecheck/Metro 静态导出失败；`Popup.tsx` 有 Prettier 风格差异），未改动、未修复。
+- 未验证项：后端 `POST /api/v1/ocr/ticket` 尚未实现，真实识别链路（照片上传 → 后端 OCR → 回填）待后端就绪后联调；字段口径（`file` 表单名、响应 `ticket`/`candidates`）需与后端确认。
+
 ### 2026-12-29 test Android 包启用本地 mock，修复 Explore 数据 401 缺失
 
 **目标与风险**
@@ -309,6 +609,70 @@ A4 状态枚举映射、正式接口联调、OCR 相机、FCM/APNs 推送、深�
 **待跟进**
 
 - 原生端（iOS/Android）滑动手势与手风琴动画未验证，仅 Web。
+
+### 2026-12-29 启动页与应用图标换新（K 徽标主题，Agnes 生图）
+
+**目标与风险**
+应用图标直接用首页左上角 K 徽标（绿底圆角方块 + 白 K 票根齿边 + 金黄斜杠 + KERALA 字标），启动页基于同一徽标生成，图形语言与首页品牌统一。风险：①Expo 单一 `splash.image` 会按平台导出各尺寸，素材需足够大且背景与 `backgroundColor` 一致，避免原生启动闪白；②Android 自适应图标此前写死橙色 `#F56A32`，与新图标不搭，需一并换成品牌深绿。改动只动 `app.json` 与两张素材，不触 JS 逻辑（原生 prebuild 资源不走 `images.ts` 出口）。
+
+**实际改动**
+
+- `assets/images/icon.png` 换为 K 徽标版（1024×1024，Agnes image-2.5-flash 以首页 logo 裁切图为参考 i2i 生成，深绿满幅圆角方块 + 白 K + KERALA）；`assets/images/splash.png` 换为 K 徽标启动页（1472×2624 @9:16，竖版浅绿→深绿渐变 + 居中 K 徽标 + 柔金光晕）。
+- `app.json`：`expo.icon` 指向新图标；新增 `expo.splash`（`image` + `backgroundColor:#075B49` + `resizeMode:contain`）；`android.adaptiveIcon` 背景色由 `#F56A32` 改为品牌深绿 `#075B49`，并加 `foregroundImage` 指向新图标（避免 Android 裁切徽标）。
+- 品牌色取 `src/theme.ts` 的 `primary #075B49`，与徽标绿底一致。
+
+**验证结果**
+
+- `expo config` 已解析到 `icon` / `splash` / `adaptiveIcon.foregroundImage`。
+- `pnpm lint` 0 error（4 条既有 warning）。`pnpm typecheck` 报 `TimeFilterPicker.tsx` 的 `gridH` 未定义，属既有问题，与本次改动无关（本次未改任何 TS）。
+- 原生 prebuild 导出未在本机执行；图标/启动页的视觉效果需在 Android/iOS 冷启动或 EAS 构建后确认。
+
+**待跟进**
+
+- 如需更贴合各设备像素（iPhone X 1125×2436、Android 各密度），可再按平台出 `@1x/@2x/@3x` 版本；当前用单张大图 + `contain` 已够用。
+- Android 自适应图标会把 `icon.png` 当圆角安全区裁切，圆角方块徽标可能被裁角，EAS 构建后检查；如需完美可单独出一版去圆角的 adaptive foreground。
+
+### 2026-12-29 Search 页票号校验改失焦触发（聚焦中不打扰）
+
+**目标与风险**
+原校验提示（Notice 红卡 + 输入框红描边）随输入实时触发，边打字边弹提示打扰。改为：输入框失焦（blur）后才做校验并显示提示，聚焦编辑过程中不显示。
+
+**实际改动**
+
+- `app/(tabs)/check.tsx`：新增 `ticketFocused` 状态（`onFocus`/`onBlur` 维护）；`showHint` 由 `非空 && 非法` 改为 `!ticketFocused && 非空 && 非法`。
+
+**验证结果**
+
+- `pnpm typecheck` / eslint / `prettier --check` 全部通过。
+- Web 8092 实测：聚焦中输入非法值 YU → 提示隐藏、无红描边；失焦后（值仍 YU）→ 提示显示 + 红描边 `#EB3E3E`；合法值失焦无提示。
+- 坑：Web 端 `document.body.click()` 不会转移焦点（RNW 下 body 不可聚焦），验证失焦需真实点其他可聚焦元素或 `blur()`。
+
+**待跟进**
+
+- 原生端 `onBlur` 触发时机（键盘收起、切页）未真机验证。
+
+### 2026-12-29 Search 页 Select Draw 票卡改吸附轮播（点选高亮 + 该卡滚到最左）
+
+**目标与风险**
+Select Draw 区原为普通横向 ScrollView。按参考交互改为「非循环、不自动播放、滑动吸附；点击对应卡高亮，并把该卡滚到视图最左侧」。风险：RNW 0.21 的 ScrollView 不透传 `snapToInterval`（原生才生效），且 `StyleSheet.create` 会剥掉 `scrollSnapType` 这类非 RN 属性，Web 端吸附需另走 CSS scroll-snap；路由文件具名 `export const` 会触发 Expo Router SSR loader 执行报 `is not defined`。
+
+**实际改动**
+
+- `app/(tabs)/check.tsx`：
+  - 新增模块常量 `DRAW_CARD_WIDTH = 151`、`DRAW_CARD_GAP = 10`（**不导出**——路由文件具名导出会被服务端 loader 特殊处理导致 SSR 报 `DRAW_CARD_GAP is not defined`）。
+  - 票卡行 `ScrollView` 加 `snapToInterval={DRAW_CARD_WIDTH + DRAW_CARD_GAP}`（原生端滑动吸附）；Web 端 `style` 内联传 `scrollSnapType: 'x mandatory'`、每个卡项内联 `scrollSnapAlign: 'start'`（RNW 会把内联对象原样落到 CSS，`StyleSheet.create` 则不会）。
+  - 票卡间距由 `drawRow.gap` 改为 `drawItem.marginRight`（snap 间隔以「卡宽 + 间距」计算，margin 口径更稳）。
+  - 点选逻辑：`onPress` 除切换 `selectedLotteryCode` 外，`drawScrollRef.scrollTo({ x: index * (卡宽+间距), animated: true })` 把被点卡滚到最左侧（末张卡受内容边界钳制停在最大 scrollLeft，正常轮播行为）。
+- 票卡项由直接渲染 `DrawCard` 改为外包一层 `View`（承载 web 端 snap-align 与间距）。
+
+**验证结果**
+
+- `pnpm typecheck` / eslint / `prettier --check` 全部通过。
+- Web 8092 实测：容器 `scroll-snap-type: x mandatory`、6 个卡项均带 `scroll-snap-align: start`；点第 3 张（index 2）后 `scrollLeft = 322`（= 2×161，精确对齐）；程序化滚到非吸附点 100 → 自动吸附回 161（卡边界）；点末张卡停在可滚末端 455（内容边界钳制，符合预期）。
+
+**待跟进**
+
+- 原生（iOS/Android）`snapToInterval` 吸附与点选滚动未真机验证，仅静态检查通过。
 
 ### 2026-12-29 时间筛选弹框：日期网格改平分宽 + 默认展开当前年 + 三联滑切月 + Popup 避让系统导航栏
 

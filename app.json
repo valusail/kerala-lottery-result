@@ -6,13 +6,22 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "keralaresults",
+    "icon": "./assets/images/icon.png",
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "backgroundColor": "#075B49",
+      "resizeMode": "contain"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.example.keralalotteryapp"
     },
     "android": {
       "package": "com.example.keralalotteryapp",
-      "adaptiveIcon": { "backgroundColor": "#F56A32" },
+      "adaptiveIcon": {
+        "backgroundColor": "#075B49",
+        "foregroundImage": "./assets/images/icon.png"
+      },
       "predictiveBackGestureEnabled": false
     },
     "web": { "bundler": "metro", "output": "static" },

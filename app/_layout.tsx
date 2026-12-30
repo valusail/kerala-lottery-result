@@ -7,6 +7,7 @@ import { VConsole } from 'react-native-vconsole';
 
 import { PlaceholderScreen } from '@/src/components/PlaceholderScreen';
 import { queryClient } from '@/src/lib/query-client';
+import { LanguageProvider } from '@/src/lib/language-provider';
 import { Colors } from '@/src/theme';
 import { ToastHost } from '@/src/lib/toast';
 
@@ -22,15 +23,17 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="draw-list" options={{ animation: 'slide_from_right' }} />
-          <Stack.Screen name="draw-detail" options={{ animation: 'slide_from_right' }} />
-          <Stack.Screen name="lottery-history" options={{ animation: 'slide_from_right' }} />
-        </Stack>
-        <ToastHost />
-        {isVConsoleEnabled ? <VConsole enable /> : null}
+        <LanguageProvider>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="draw-list" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="draw-detail" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="lottery-history" options={{ animation: 'slide_from_right' }} />
+          </Stack>
+          <ToastHost />
+          {isVConsoleEnabled ? <VConsole enable /> : null}
+        </LanguageProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );

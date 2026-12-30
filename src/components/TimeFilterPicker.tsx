@@ -10,18 +10,25 @@
  * - 分割线 1px rgba(0,0,0,0.10)
  * - footer: 垃圾桶 18×18 #5E6662 + "Clear" 600/14 #5E6662; "Today" 600/14 #075B49
  *
- * 点标题 "December 2026 ▼" 切换到年月手风琴视图（设计稿 45:1708）:
+ * 点标题 "December 2026 ▼" 在日视图与年月手风琴视图（设计稿 45:1708）间切换；
+ * 月份/年份状态在组件内持久（如停在 2027年10月, 再次进来仍是 2027年10月）,
+ * 进年月面板时展开当前查看月份所属的年份块。
  * - 标题右侧 X 关闭 24×24 #5E6662 w2
  * - 年份行 600/16 #075B49 + 上下折线（展开年=上折线, 收起=下折线, 描边 #075B49 w2）
  * - 展开年下方 4×3 月份网格: 格 87×30, 文案 Inter 500/14 #000; 选中月 r8 #075B49 底, 白字 700/14
  * - 年份行之间 1px 分割线 #000000@0.10
  * - 选月份后回日视图; X / 遮罩点击 关闭弹框
  *
+ * 切月只走左右 chevron 按钮（按交互原型, 不做左右滑切月）: 按按钮换月时,
+ * 网格从目标月方向平移 FLIP_OFFSET 并淡入 FLIP_MS（原生驱动管线）; 非按钮路径
+ * （Today/年月选月/首次进入）直接就位, 不播动画。
+ *
  * 选中态直接以宿主 value 为唯一来源（Clear 后 value=null 自动取消选中，无需重挂载/effect 同步）。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, View, Text, Pressable, StyleSheet } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Line, Path, Polygon, Rect } from 'react-native-svg';
+import { TinyColor } from '@ctrl/tinycolor';
 
 import { Popup } from '@/src/components/Popup';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
@@ -31,6 +38,12 @@ interface TimeFilterPickerProps {
   visible: boolean;
   /** 当前选中日期（ISO `YYYY-MM-DD`, Asia/Kolkata）, 未选为 null。 */
   value: string | null;
+  /** 可选下限（ISO）: 早于该日的日期不可选（置灰禁点），用于日期范围联动。 */
+  minDate?: string | null;
+  /** 可选上限（ISO）: 晚于该日的日期不可选（置灰禁点），用于日期范围联动。 */
+  maxDate?: string | null;
+  /** 点中越界置灰日（或越界的 Today）时回调，宿主自行处理提示（组件内不做 toast）。 */
+  onDisable?: (iso: string) => void;
   /** 点选日期或 "Today" 时回调。 */
   onSelect: (iso: string) => void;
   /** 点 "Clear" 时回调（清除选中）。 */
@@ -62,8 +75,11 @@ const MONTH_GRID_ROWS = [
 ];
 /** 年月网格展开态高度 = 上间距 10 + (3 行×30 + 2 行距×6 = 102)（手风琴高度动画用）。 */
 const MONTH_GRID_OPEN_H = 112;
-/** 日视图左右滑切月: 速度触发阈值（位移阈值按 25% 面板宽，动态）。 */
-const SWIPE_MIN_VX = 0.5;
+/** 按钮切月: 网格平移入场距离（px）与时长（原生驱动, 真机丝滑）。 */
+const FLIP_OFFSET = 32;
+const FLIP_MS = 260;
+/** 箭头禁用态浅灰: tinycolor 把 muted(#5E6662) 向白混 55%, 保持灰调不漂色。 */
+const CHEVRON_DISABLED = new TinyColor(Colors.muted).mix(Colors.white, 55).toHexString();
 
 function pad(n: number): string {
   return n < 10 ? `0${n}` : String(n);
@@ -74,14 +90,14 @@ function parseISO(iso: string): { y: number; m: number; d: number } {
   return { y, m: (m ?? 1) - 1, d: d ?? 1 };
 }
 
-/** 左右 chevron（45:1217/45:1214: 24×24 容器内 6×12 折线, 描边 #008365 w2）。 */
-function MonthChevron({ direction }: { direction: 'prev' | 'next' }) {
+/** 左右 chevron（45:1217/45:1214: 24×24 容器内 6×12 折线, 描边 #008365 w2；窗口边界禁用态用 tinycolor 浅灰 CHEVRON_DISABLED）。 */
+function MonthChevron({ direction, disabled }: { direction: 'prev' | 'next'; disabled?: boolean }) {
   return (
     <Svg width={24} height={24} viewBox="0 0 24 24">
       {direction === 'prev' ? (
         <Path
           d="M14.5 6.5 9.5 12l5 5.5"
-          stroke={Colors.accent}
+          stroke={disabled ? CHEVRON_DISABLED : Colors.accent}
           strokeWidth={2}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -90,7 +106,7 @@ function MonthChevron({ direction }: { direction: 'prev' | 'next' }) {
       ) : (
         <Path
           d="M9.5 6.5 14.5 12l-5 5.5"
-          stroke={Colors.accent}
+          stroke={disabled ? CHEVRON_DISABLED : Colors.accent}
           strokeWidth={2}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -140,48 +156,77 @@ function TrashIcon() {
   );
 }
 
-export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }: TimeFilterPickerProps) {
-  const [month, setMonth] = useState(() => (value ? parseISO(value).m : parseISO(todayInBusinessTz()).m));
-  const [year, setYear] = useState(() => (value ? parseISO(value).y : parseISO(todayInBusinessTz()).y));
+export function TimeFilterPicker({
+  visible,
+  value,
+  minDate,
+  maxDate,
+  onDisable,
+  onSelect,
+  onClear,
+  onClose,
+}: TimeFilterPickerProps) {
+  // 年窗口 = 最近 3 年（按 Asia/Kolkata 当前年, 如 2026 → 2024–2026）; 视图始终约束在窗口内,
+  // value 落在窗口外（如 2023）时初始视图回落当前年月
+  const todayParts = useMemo(() => parseISO(todayInBusinessTz()), []);
+  const years = useMemo(() => [todayParts.y - 2, todayParts.y - 1, todayParts.y], [todayParts]);
+  const inWindow = (y: number) => y >= years[0] && y <= years[years.length - 1];
+  const [month, setMonth] = useState(() => {
+    const src = value ? parseISO(value) : todayParts;
+    return inWindow(src.y) ? src.m : todayParts.m;
+  });
+  const [year, setYear] = useState(() => {
+    const src = value ? parseISO(value) : todayParts;
+    return inWindow(src.y) ? src.y : todayParts.y;
+  });
   // 视图: day=单月日历, year=年月手风琴（点标题切换, 45:1708）
   const [view, setView] = useState<'day' | 'year'>('day');
-  // 手风琴展开的年份（互斥，同时只展开一个；45:1708 中默认展开当前年 2026）
+  // 手风琴展开的年份（互斥，同时只展开一个；默认展开当前年）
   const [expanded, setExpanded] = useState<number | null>(year);
 
   const todayIso = useMemo(() => todayInBusinessTz(), []);
   // 选中态直接读宿主 value（Clear → null 即取消选中，无需内部 state 同步）
   const isSel = (iso: string) => iso === value;
 
+  // min/max 越界判断（ISO 字符串按字典序即可比较）: 越界日置灰禁选, 点击回调宿主 onDisable 提示
+  const isOutOfBound = (iso: string) => (minDate ? iso < minDate : false) || (maxDate ? iso > maxDate : false);
+
+  const selectDate = (iso: string) => {
+    if (isOutOfBound(iso)) {
+      onDisable?.(iso);
+      return;
+    }
+    onSelect(iso);
+  };
+
   // 每次进入面板（visible 变 true）默认展开当前选中年的年份块（手风琴互斥）。
   // 渲染期推导（React 官方"state 随 props 调整"模式）: visible 变化即同步, 不用 effect 避免级联渲染
+  /** 进年月面板时展开的年份块: 当前查看年在最近 3 年窗口内展开它, 否则回落最后一块（当前年）。 */
+  const expandYearOf = () => (inWindow(year) ? year : years[years.length - 1]);
+
   const [lastVisible, setLastVisible] = useState(visible);
   if (visible !== lastVisible) {
     setLastVisible(visible);
-    if (visible) setExpanded(year);
+    if (visible) setExpanded(expandYearOf());
   }
 
-  // 年列表: 当前选中年 ~ +3（对齐设计稿 45:1708 的 2026/2027/2028/2029 手风琴结构）
-  const years = useMemo(() => {
-    const arr: number[] = [];
-    for (let y = year; y <= year + 3; y += 1) arr.push(y);
-    return arr;
-  }, [year]);
-
-  // 左右滑切月: 「上一月/当月/下一月」三联并排轨道, 拖拽跟手, 相邻月数据始终可见（消除空白）
-  const [maskW, setMaskW] = useState(0); // 轨道可视宽 = 每页宽（onLayout 测得）
-  const maskWRef = useRef(0);
-  const swipeX = useRef(new Animated.Value(0)).current; // 拖拽位移（0=当月居中）
   const monthRef = useRef(month);
   monthRef.current = month;
   const yearRef = useRef(year);
   yearRef.current = year;
 
-  /** 按 ±1 翻月（越界换年）。chevron 与左右滑共用; 读 ref 故 useCallback 稳定。 */
+  // 窗口边界: 年列表为最近 3 年（如 2024–2026），首块 1 月禁左、末块 12 月禁右
+  const canGoPrev = !(year === years[0] && month === 0);
+  const canGoNext = !(year === years[years.length - 1] && month === 11);
+
+  /** 按 ±1 翻月（越界换年）。读 ref 故 useCallback 稳定；越出 3 年窗口则不动。 */
   const changeMonth = useCallback(
     (dir: 1 | -1) => {
       const m = monthRef.current;
       const y = yearRef.current;
       const nextM = m + dir;
+      if (dir === -1 && y === years[0] && m === 0) return; // 窗口最早月，左箭头禁用
+      if (dir === 1 && y === years[years.length - 1] && m === 11) return; // 窗口最晚月，右箭头禁用
       if (nextM < 0) {
         setMonth(11);
         setYear(y - 1);
@@ -190,107 +235,41 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
         setYear(y + 1);
       } else setMonth(nextM);
     },
-    [monthRef, yearRef, setMonth, setYear],
+    [monthRef, yearRef, years, setMonth, setYear],
   );
 
-  /** 日视图左右滑: 横向位移 >12 且大于纵向 1.5 倍时接管; 跟手(1:1)后按 25% 宽/速度翻月,
-   *  先动画滑到相邻页再换月复位到居中, 全程相邻月数据可见。
-   *  不手动 useMemo —— 项目启用 React Compiler, 自动对该纯函数结果做 memoization。 */
-  const panResponder = PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-    onPanResponderGrant: () => swipeX.setValue(0),
-    onPanResponderMove: (_e, g) => swipeX.setValue(g.dx),
-    onPanResponderRelease: (_e, g) => {
-      const w = maskWRef.current || 300;
-      const threshold = w * 0.25;
-      if (g.dx > threshold || g.vx > SWIPE_MIN_VX) {
-        // 右滑 → 上一月: 滑到左侧页(anim 至 +w), 换月后复位居中
-        Animated.timing(swipeX, {
-          toValue: w,
-          duration: 200,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: false,
-        }).start(() => {
-          changeMonth(-1);
-          swipeX.setValue(0);
-        });
-      } else if (g.dx < -threshold || g.vx < -SWIPE_MIN_VX) {
-        // 左滑 → 下一月: 滑到右侧页(anim 至 -w), 换月后复位居中
-        Animated.timing(swipeX, {
-          toValue: -w,
-          duration: 200,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: false,
-        }).start(() => {
-          changeMonth(1);
-          swipeX.setValue(0);
-        });
-      } else {
-        Animated.timing(swipeX, {
-          toValue: 0,
-          duration: 200,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: false,
-        }).start();
-      }
-    },
-    onPanResponderTerminate: () => {
-      Animated.timing(swipeX, {
+  // 按钮切月入场动画: 网格从目标月方向平移 ±FLIP_OFFSET 并淡入（原生驱动）
+  const flipX = useRef(new Animated.Value(0)).current;
+  const flipOpacity = useRef(new Animated.Value(1)).current;
+  /** 切月动画进行中标记: 期间忽略新按压, 避免动画中途改向。 */
+  const flipLockRef = useRef(false);
+
+  /** chevron 按按钮切月: 先换数据, 再让新网格从「上一月→左入 / 下一月→右入」方向平移淡入。 */
+  const flipMonth = (dir: 1 | -1) => {
+    if (flipLockRef.current) return;
+    flipLockRef.current = true;
+    changeMonth(dir);
+    flipX.setValue(dir * FLIP_OFFSET);
+    flipOpacity.setValue(0);
+    Animated.parallel([
+      Animated.timing(flipX, {
         toValue: 0,
-        duration: 150,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
-      }).start();
-    },
-  });
-
-  // 手风琴动画: 每个年块独立的 height(0↔MONTH_GRID_OPEN_H) + 箭头旋转(0↔180°)
-  const yearAnims = useRef(new Map<number, { height: Animated.Value; rot: Animated.Value }>());
-  const getYearAnim = (y: number) => {
-    let a = yearAnims.current.get(y);
-    if (!a) {
-      a = { height: new Animated.Value(0), rot: new Animated.Value(0) };
-      yearAnims.current.set(y, a);
-    }
-    return a;
+        duration: FLIP_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(flipOpacity, {
+        toValue: 1,
+        duration: FLIP_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      flipLockRef.current = false;
+    });
   };
-  // 首次进入年月视图直接就位（不播动画）, 之后展开/收起才动画
-  const animsInitRef = useRef(false);
 
-  useEffect(() => {
-    if (view !== 'year') {
-      animsInitRef.current = false;
-      return;
-    }
-    const targets = years.map((y) => ({ a: getYearAnim(y), open: expanded === y ? 1 : 0 }));
-    if (!animsInitRef.current) {
-      targets.forEach(({ a, open }) => {
-        a.height.setValue(open ? MONTH_GRID_OPEN_H : 0);
-        a.rot.setValue(open ? 180 : 0);
-      });
-      animsInitRef.current = true;
-      return;
-    }
-    Animated.parallel(
-      targets.flatMap(({ a, open }) => [
-        // height/rotate 走 JS 驱动（height 不支持 native driver；面板小, JS 足够）
-        Animated.timing(a.height, {
-          toValue: open ? MONTH_GRID_OPEN_H : 0,
-          duration: 220,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
-        Animated.timing(a.rot, {
-          toValue: open ? 180 : 0,
-          duration: 220,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
-      ]),
-    ).start();
-  }, [view, expanded, years]);
-
-  /** 按 (年,月) 生成 35 格日期（Mon 起始, 含前后月占位）。供三联轮播各页复用。 */
+  /** 按 (年,月) 生成 35 格日期（Mon 起始, 含前后月占位）。 */
   const buildCells = useCallback((y: number, m: number) => {
     const first = new Date(Date.UTC(y, m, 1));
     const lead = (first.getUTCDay() + 6) % 7; // Mon 起始
@@ -308,21 +287,20 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
     return cells;
   }, []);
 
-  // 三联轮播数据: 上一月 / 当月 / 下一月（滑动时相邻月数据一直可见, 消除空白）
-  const prevYM = month === 0 ? { y: year - 1, m: 11 } : { y: year, m: month - 1 };
-  const nextYM = month === 11 ? { y: year + 1, m: 0 } : { y: year, m: month + 1 };
-  const prevCells = useMemo(() => buildCells(prevYM.y, prevYM.m), [buildCells, prevYM.y, prevYM.m]);
-  const currCells = useMemo(() => buildCells(year, month), [buildCells, year, month]);
-  const nextCells = useMemo(() => buildCells(nextYM.y, nextYM.m), [buildCells, nextYM.y, nextYM.m]);
-
-  const selectDate = (iso: string) => onSelect(iso);
+  // 当月网格（切月时整月重建, 由 flipX/flipOpacity 做平移淡入入场）
+  const cells = useMemo(() => buildCells(year, month), [buildCells, year, month]);
 
   const monthLabel = `${MONTHS[month]} ${year}`;
 
-  /** 点标题 "December 2026 ▼"：日视图 → 年月手风琴（45:1708）；再点回日视图。 */
+  /** 点标题 "December 2026 ▼"：日视图 → 年月手风琴（45:1708）；再点回日视图。
+   *  不重置 month/year（保留上次停的月份，如 2027年10月）；进年月面板时展开「当前查看年」块,
+   *  若查看年不在最近 3 年列表内则回落到当前年块。 */
   const toggleView = () => {
     if (view === 'year') setView('day');
-    else setView('year');
+    else {
+      setExpanded(expandYearOf());
+      setView('year');
+    }
   };
 
   /** 年行点击：展开/收起该年的月份网格（手风琴互斥，同时只展开一个；再点当前展开年则收起）。 */
@@ -330,44 +308,14 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
     setExpanded((prev) => (prev === y ? null : y));
   };
 
-  /** 选月份：设 month + 年，回日视图。 */
-  const pickMonth = (m: number) => {
+  /** 选月份：设月 + 选中年（如 2027 块的 Oct → 2027年10月），回日视图（非按钮路径, 直接就位不播切月动画）。 */
+  const pickMonth = (y: number, m: number) => {
+    setYear(y);
     setMonth(m);
     setView('day');
   };
 
   const openYears = view === 'year' && expanded !== null ? expanded : null;
-
-  /** 单月网格 (45:1319, y=109) — 渲染成一页, 供三联轮播复用; 每页宽 = 轨道可视宽 maskW。 */
-  const renderPage = (
-    key: string,
-    ym: { y: number; m: number },
-    cells: { iso: string; text: number; out: boolean }[],
-  ) => (
-    <View key={key} style={{ width: maskW || 375, flexGrow: 0, flexShrink: 0 }}>
-      <View style={styles.grid}>
-        {cells.map((cell) => {
-          const on = isSel(cell.iso);
-          return (
-            <Pressable
-              key={cell.iso + (cell.out ? '-out' : '')}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              style={styles.cell}
-              onPress={() => selectDate(cell.iso)}
-            >
-              {on ? <View style={styles.cellOn} /> : null}
-              <View style={styles.cellTextWrap}>
-                <Text style={[styles.cellText, cell.out ? styles.cellTextOut : null, on ? styles.cellTextSel : null]}>
-                  {cell.text}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
 
   return (
     <Popup
@@ -377,12 +325,9 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
       maxHeight={520}
       contentStyle={styles.content}
       contentStyleScroll={styles.contentScroll}
+      renderHandle
+      dragToDismiss
     >
-      {/* 抓手条 54×4 r2 #C5C4C5 (45:1209) */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.handleBtn}>
-        <View style={styles.handle} />
-      </Pressable>
-
       {view === 'year' ? (
         /* ===== 年月手风琴视图 (45:1708) ===== */
         <>
@@ -403,12 +348,11 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
           {/* 标题下分割线 (45:1895 Line 359, y=65, #000@0.10) */}
           <View style={styles.dividerTitle} />
 
-          {/* 年 + 月份手风琴 (45:1899~45:1940)：每块 = 年行(+动画展开月网格)+年块间分割线 */}
+          {/* 年 + 月份手风琴 (45:1899~45:1940)：每块 = 年行(+展开月网格, 本地直切无动画)+年块间分割线 */}
           <View style={styles.yearList}>
             {years.map((y, idx) => {
               const isOpen = openYears === y;
               const isCur = y === year;
-              const a = getYearAnim(y);
               return (
                 <View key={y}>
                   <Pressable
@@ -418,51 +362,39 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
                     onPress={() => toggleYear(y)}
                   >
                     <Text style={styles.yearText}>{y}</Text>
-                    <Animated.View
-                      style={{
-                        width: 24,
-                        height: 24,
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                        transform: [
-                          {
-                            rotate: a.rot.interpolate({ inputRange: [0, 180], outputRange: ['0deg', '180deg'] }),
-                          },
-                        ],
-                      }}
-                    >
+                    {/* 折线: 收起态朝下 ▼, 展开态旋转 180° 朝上 ▲(本地直切, 无动画) */}
+                    <View style={[styles.yearChevronBox, isOpen && styles.yearChevronOpen]}>
                       <YearChevron />
-                    </Animated.View>
-                  </Pressable>
-                  {/* 高度动画 0 ↔ MONTH_GRID_OPEN_H, 展开态内容 = 上间距 10 + 网格 102 */}
-                  <Animated.View
-                    style={[styles.monthGrid, { height: a.height, overflow: 'hidden' }]}
-                    pointerEvents={isOpen ? 'auto' : 'none'}
-                  >
-                    <View style={styles.monthGridInner}>
-                      {MONTH_GRID_ROWS.map((row, ri) => (
-                        <View
-                          key={ri}
-                          style={[styles.monthRowInner, ri < MONTH_GRID_ROWS.length - 1 && styles.monthRowGap]}
-                        >
-                          {row.map((i) => {
-                            const on = isCur && i === month;
-                            return (
-                              <Pressable
-                                key={i}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: on }}
-                                style={[styles.monthCell, on && styles.monthCellOn]}
-                                onPress={() => pickMonth(i)}
-                              >
-                                <Text style={[styles.monthText, on && styles.monthTextOn]}>{MONTHS_SHORT[i]}</Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      ))}
                     </View>
-                  </Animated.View>
+                  </Pressable>
+                  {isOpen ? (
+                    /* 展开态内容 = 上间距 10 + 网格 102, 固定高 MONTH_GRID_OPEN_H, 收起时整块移除（本地直切, 无动画） */
+                    <View style={[styles.monthGrid, { height: MONTH_GRID_OPEN_H }]}>
+                      <View style={styles.monthGridInner}>
+                        {MONTH_GRID_ROWS.map((row, ri) => (
+                          <View
+                            key={ri}
+                            style={[styles.monthRowInner, ri < MONTH_GRID_ROWS.length - 1 && styles.monthRowGap]}
+                          >
+                            {row.map((i) => {
+                              const on = isCur && i === month;
+                              return (
+                                <Pressable
+                                  key={i}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected: on }}
+                                  style={[styles.monthCell, on && styles.monthCellOn]}
+                                  onPress={() => pickMonth(y, i)}
+                                >
+                                  <Text style={[styles.monthText, on && styles.monthTextOn]}>{MONTHS_SHORT[i]}</Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ) : null}
                   {idx < years.length - 1 ? <View style={styles.dividerYear} /> : null}
                 </View>
               );
@@ -484,25 +416,29 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Previous month"
+                accessibilityState={{ disabled: !canGoPrev }}
                 style={styles.chevronBtn}
-                onPress={() => changeMonth(-1)}
+                disabled={!canGoPrev}
+                onPress={() => flipMonth(-1)}
               >
-                <MonthChevron direction="prev" />
+                <MonthChevron direction="prev" disabled={!canGoPrev} />
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Next month"
+                accessibilityState={{ disabled: !canGoNext }}
                 style={styles.chevronBtn}
-                onPress={() => changeMonth(1)}
+                disabled={!canGoNext}
+                onPress={() => flipMonth(1)}
               >
-                <MonthChevron direction="next" />
+                <MonthChevron direction="next" disabled={!canGoNext} />
               </Pressable>
             </View>
           </View>
 
-          {/* 星期表头 + 日期网格: 左右滑切月（PanResponder 接管横向手势, 拖动跟手;
-              上/当/下月三联并排, 相邻月数据始终可见, 消除翻月空白） */}
-          <Animated.View {...panResponder.panHandlers}>
+          {/* 星期表头 + 日期网格: 切月只走 chevron 按钮; 换月后整月网格平移淡入入场
+              （flipX/flipOpacity 原生驱动, 非按钮路径直接就位不播动画） */}
+          <Animated.View style={{ opacity: flipOpacity, transform: [{ translateX: flipX }] }}>
             <View style={styles.weekRow}>
               {WEEKDAYS.map((w) => (
                 <Text key={w} style={styles.weekday}>
@@ -510,21 +446,34 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
                 </Text>
               ))}
             </View>
-            {/* 可视区: 宽 = 一页, 裁剪轨道; 基准 marginLeft:-maskW 让当月(中页)居中, 轨道再 +swipeX 跟手 */}
-            <View
-              style={styles.swipeMask}
-              onLayout={(e) => {
-                maskWRef.current = e.nativeEvent.layout.width;
-                setMaskW(e.nativeEvent.layout.width);
-              }}
-            >
-              <View style={{ marginLeft: -maskW, flexDirection: 'row' }}>
-                <Animated.View style={[styles.swipeTrack, { transform: [{ translateX: swipeX }] }]}>
-                  {renderPage(`prev-${prevYM.y}-${prevYM.m}`, prevYM, prevCells)}
-                  {renderPage(`curr-${year}-${month}`, { y: year, m: month }, currCells)}
-                  {renderPage(`next-${nextYM.y}-${nextYM.m}`, nextYM, nextCells)}
-                </Animated.View>
-              </View>
+            <View style={styles.grid}>
+              {cells.map((cell) => {
+                const on = isSel(cell.iso);
+                const disabled = isOutOfBound(cell.iso);
+                return (
+                  <Pressable
+                    key={cell.iso + (cell.out ? '-out' : '')}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on, disabled }}
+                    style={styles.cell}
+                    onPress={() => selectDate(cell.iso)}
+                  >
+                    {on ? <View style={styles.cellOn} /> : null}
+                    <View style={styles.cellTextWrap}>
+                      <Text
+                        style={[
+                          styles.cellText,
+                          cell.out ? styles.cellTextOut : null,
+                          disabled ? styles.cellTextDisabled : null,
+                          on ? styles.cellTextSel : null,
+                        ]}
+                      >
+                        {cell.text}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
             </View>
           </Animated.View>
 
@@ -536,7 +485,15 @@ export function TimeFilterPicker({ visible, value, onSelect, onClear, onClose }:
       {/* footer: Clear + Today (45:1333, y=329); 年月视图按 45:1708 无 footer */}
       {view === 'day' ? (
         <View style={styles.footer}>
-          <Pressable accessibilityRole="button" style={styles.clearBtn} onPress={onClear}>
+          {/* Clear 同时清选并关弹框（用户口径：点 Clear 即收起） */}
+          <Pressable
+            accessibilityRole="button"
+            style={styles.clearBtn}
+            onPress={() => {
+              onClear();
+              onClose();
+            }}
+          >
             <TrashIcon />
             <Text style={styles.clearText}>Clear</Text>
           </Pressable>
@@ -571,16 +528,7 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     paddingHorizontal: 0,
   },
-  handleBtn: {
-    alignItems: 'center',
-    paddingTop: 10,
-  },
-  handle: {
-    width: 54,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.handle,
-  },
+  /* 抓手条 54×4 r2 #C5C4C5 (45:1209) 由 Popup renderHandle 内置, 支持下拖关闭 */
   /* 月份行 */
   monthRow: {
     flexDirection: 'row',
@@ -628,6 +576,7 @@ const styles = StyleSheet.create({
   /* 年份手风琴列表 (45:1899~45:1940): 年行 24 高, 各元素垂直间距 10 */
   yearList: {
     paddingHorizontal: 12,
+    paddingBottom: 20,
   },
   yearRow: {
     flexDirection: 'row',
@@ -641,8 +590,18 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.semibold,
     color: Colors.primary,
   },
+  /* 年份行折线容器: 24×24 居中, 展开态旋转 180°（朝上 ▲）, 本地直切无动画 */
+  yearChevronBox: {
+    width: 24,
+    height: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  yearChevronOpen: {
+    transform: [{ rotate: '180deg' }],
+  },
   /* 展开年的月份网格 (45:1928: 4×3, 格 87×30, 行距 36, 总宽 348 左对齐)。
-     上间距 10 放内层 monthGridInner: 外层 Animated height 0↔112, 收起不留缝 */
+     上间距 10 放内层 monthGridInner; 固定高 MONTH_GRID_OPEN_H, 收起时整块移除（本地直切, 无动画） */
   monthGrid: {
     overflow: 'hidden',
   },
@@ -708,13 +667,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginTop: 10,
   },
-  /* 左右滑轨道: 可视区裁剪到一页宽; 轨道横向排布上/当/下三页 */
-  swipeMask: {
-    overflow: 'hidden',
-  },
-  swipeTrack: {
-    flexDirection: 'row',
-  },
   /* 日期格: 每行 7 列平分（与星期表头等宽对齐）; 选中圆 30×30 为设计固定元素保留 */
   cell: {
     flexGrow: 1,
@@ -745,6 +697,11 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: Colors.muted,
   },
+  /* min/max 越界日: 置灰禁选（点击仅 toast, 不联动） */
+  cellTextDisabled: {
+    color: Colors.hint,
+    opacity: 0.45,
+  },
   cellTextSel: {
     color: Colors.white,
     fontWeight: FontWeight.bold,
@@ -763,6 +720,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     marginTop: 16,
+    marginBottom: 16,
   },
   clearBtn: {
     flexDirection: 'row',

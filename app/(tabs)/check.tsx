@@ -1,13 +1,16 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, Pressable, Image, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, Image, ScrollView, StyleSheet, Platform } from 'react-native';
+import type { ScrollViewInstance, ViewStyle } from 'react-native';
 
 import { Images } from '@/src/assets/images';
 import { PageHeader } from '@/src/components/PageHeader';
 import { TimeFilterPicker } from '@/src/components/TimeFilterPicker';
+import { Popup } from '@/src/components/Popup';
 import { AdCard } from '@/src/components/AdCard';
 import { LinearGradient } from '@/src/components/LinearGradient';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { fetchResultsApi, fetchTicketCheckApi } from '@/src/api/results';
+import { scanTicketNumber } from '@/src/services/ticket-ocr';
 import { Toast } from '@/src/lib/toast';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import {
@@ -20,7 +23,11 @@ import {
 import type { LotteryMeta, ResultStatus } from '@/src/api/ts/result';
 
 /** 绿色渐变 Select Draw 票卡（设计 13:1665, 151×62 r11, #087D51→#075B49 斜向；
- * 右侧撕票竖虚线（白 4,4 @30%）+ 上下两个 #D9D9D9 小圆；code 金/白圆片 26×26。 */
+ * 右侧撕票竖虚线（白 4,4 @30%）+ 上下两个 #D9D9D9 小圆；code 金/白圆片 26×26。
+ * 卡宽/间距常量供横向吸附间隔（snapToInterval）计算，不导出——路由文件具名导出会被
+ * Expo Router 服务端 loader 特殊处理，SSR 执行报 "is not defined"。 */
+const DRAW_CARD_WIDTH = 151;
+const DRAW_CARD_GAP = 10;
 function DrawCard({
   meta,
   dateLabel,
@@ -84,11 +91,17 @@ export default function CheckScreen() {
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [selectedLotteryCode, setSelectedLotteryCode] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  /** OCR 多张票同框时的候选票号（null = 无需选择，已直接回填） */
+  const [ocrCandidates, setOcrCandidates] = useState<string[] | null>(null);
+  /** 票号输入框聚焦态：校验提示与红描边只在失焦后触发（聚焦中编辑不打扰） */
+  const [ticketFocused, setTicketFocused] = useState(false);
 
   const { data: lotteries } = useLotteries();
 
   /* 默认选中第一张票卡（设计 26:1548 首卡即选中态）：数据加载后只设一次，不覆盖用户后续选择 */
   const didInitSelection = useRef(false);
+  /** Select Draw 票卡轮播：横向吸附滚动 + 点选后滚回最左侧 */
+  const drawScrollRef = useRef<ScrollViewInstance>(null);
   useEffect(() => {
     if (!didInitSelection.current && lotteries?.length) {
       didInitSelection.current = true;
@@ -98,10 +111,25 @@ export default function CheckScreen() {
 
   const normalized = ticket.trim().toUpperCase();
   const canCheck = isValidTicketInput(normalized) && drawDate !== null && !checking;
-  /** 输入非空且不满足校验（设计 26:1650 Notice + 26:1497 输入框红描边） */
-  const showHint = normalized.length > 0 && !isValidTicketInput(normalized);
+  /** 失焦后校验：输入非空、不满足校验、且当前不在输入框聚焦中（设计 26:1650 Notice + 26:1497 红描边） */
+  const showHint = !ticketFocused && normalized.length > 0 && !isValidTicketInput(normalized);
   /* 日期显示 26:1510: 2026/12/21（YYYY/MM/DD），与本页 Notice 文案口径一致 */
   const dateLabel = drawDate ? formatYearSlashMonthSlashDay(drawDate) : 'Select a date';
+
+  /** 相机钮：取图 → 上传后端识别 → 回填（识别出多个候选时弹选择弹框）。 */
+  const onScan = async () => {
+    const { picked, ticket, candidates } = await scanTicketNumber();
+    if (!picked || !ticket) return;
+    setTicket(ticket);
+    if (candidates.length > 1) setOcrCandidates(candidates);
+    else Toast.show('Please confirm the ticket number is correct');
+  };
+
+  const pickCandidate = (value: string) => {
+    setOcrCandidates(null);
+    setTicket(value);
+    Toast.show('Please confirm the ticket number is correct');
+  };
 
   const reset = () => {
     setTicket('');
@@ -150,7 +178,7 @@ export default function CheckScreen() {
 
   return (
     <View style={styles.screen}>
-      <PageHeader withDivider />
+      <PageHeader />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.titleBlock}>
           <Text style={styles.title}>Search</Text>
@@ -183,6 +211,8 @@ export default function CheckScreen() {
             <TextInput
               value={ticket}
               onChangeText={setTicket}
+              onFocus={() => setTicketFocused(true)}
+              onBlur={() => setTicketFocused(false)}
               placeholder="BJ 834015"
               placeholderTextColor={Colors.muted}
               autoCapitalize="characters"
@@ -193,7 +223,7 @@ export default function CheckScreen() {
               accessibilityRole="button"
               accessibilityLabel="Scan ticket with camera"
               style={styles.sqBtn}
-              onPress={() => Toast.show('OCR scanning is coming soon')}
+              onPress={onScan}
             >
               <Image source={Images.camera} style={styles.sqIcon} resizeMode="contain" />
             </Pressable>
@@ -228,24 +258,58 @@ export default function CheckScreen() {
             </Pressable>
           </View>
 
-          {/* OR 分割线（13:1633: 两侧 hairline 灰线 + 中间 OR 12/400 灰） */}
+          {/* OR 分割线（13:1633: 两侧 1px 渐变线，#5E6662 靠 OR 一侧实色、外侧渐隐至透明，左右对称） */}
           <View style={styles.orDivider}>
-            <View style={styles.orLine} />
+            <LinearGradient
+              colors={[`${Colors.muted}00`, Colors.muted]}
+              start={[0, 0.5]}
+              end={[1, 0.5]}
+              style={styles.orLine}
+            />
             <Text style={styles.orText}>OR</Text>
-            <View style={styles.orLine} />
+            <LinearGradient
+              colors={[Colors.muted, `${Colors.muted}00`]}
+              start={[0, 0.5]}
+              end={[1, 0.5]}
+              style={styles.orLine}
+            />
           </View>
 
-          {/* Select Draw：绿色渐变票卡横向滚动（13:1723, 卡 151×62 间距 ~10） */}
+          {/* Select Draw：票卡横向滑动吸附（非循环、无自动播放）；点选即高亮并自动滚到最左侧
+              （13:1723, 卡 151×62 间距 10，吸附间隔 = 卡宽 + 间距） */}
           <Text style={styles.label}>Select Draw</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.drawRow}>
-            {(lotteries ?? []).map((meta) => (
-              <DrawCard
+          <ScrollView
+            ref={drawScrollRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.drawRow}
+            // Web：RNW 0.21 的 ScrollView 不透传 snapToInterval，且 StyleSheet.create 会剥掉
+            // scrollSnapType 这类非 RN 属性；改走内联对象（RNW 会原样落到 CSS），容器按卡宽吸附。
+            style={Platform.OS === 'web' ? ({ scrollSnapType: 'x mandatory' } as unknown as ViewStyle) : undefined}
+            snapToInterval={DRAW_CARD_WIDTH + DRAW_CARD_GAP}
+          >
+            {(lotteries ?? []).map((meta, index) => (
+              <View
                 key={meta.code}
-                meta={meta}
-                dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : 'Select a date'}
-                selected={selectedLotteryCode === meta.code}
-                onPress={() => setSelectedLotteryCode(selectedLotteryCode === meta.code ? null : meta.code)}
-              />
+                style={[
+                  styles.drawItem,
+                  // 末卡不加 marginRight，避免滚动到末尾多出一截空隙（间距只存在于卡与卡之间）
+                  index < (lotteries ?? []).length - 1 && { marginRight: DRAW_CARD_GAP },
+                  Platform.OS === 'web' && ({ scrollSnapAlign: 'start' } as unknown as ViewStyle),
+                ]}
+              >
+                <DrawCard
+                  meta={meta}
+                  dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : 'Select a date'}
+                  selected={selectedLotteryCode === meta.code}
+                  onPress={() => {
+                    setSelectedLotteryCode(selectedLotteryCode === meta.code ? null : meta.code);
+                    // 点选/取消都把该卡滚到视图最左侧（该卡左对齐视口），与参考轮播一致
+                    const target = index * (DRAW_CARD_WIDTH + DRAW_CARD_GAP);
+                    drawScrollRef.current?.scrollTo({ x: target, animated: true });
+                  }}
+                />
+              </View>
             ))}
           </ScrollView>
         </View>
@@ -260,9 +324,28 @@ export default function CheckScreen() {
         visible={datePickerOpen}
         value={drawDate}
         onClose={() => setDatePickerOpen(false)}
-        onSelect={(iso) => setDrawDate(iso)}
+        onSelect={(iso) => {
+          setDrawDate(iso);
+          setDatePickerOpen(false); // 选中日期即关闭弹框, 回显到页面
+        }}
         onClear={() => setDrawDate(null)}
       />
+
+      {/* 多张票同框时的候选选择弹框（点选即回填） */}
+      <Popup visible={ocrCandidates !== null} onClose={() => setOcrCandidates(null)} title="Which ticket?">
+        <View style={styles.ocrCandidateList}>
+          {(ocrCandidates ?? []).map((candidate) => (
+            <Pressable
+              key={candidate}
+              accessibilityRole="button"
+              style={styles.ocrCandidateRow}
+              onPress={() => pickCandidate(candidate)}
+            >
+              <Text style={styles.ocrCandidateText}>{candidate}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Popup>
     </View>
   );
 }
@@ -424,16 +507,17 @@ const styles = StyleSheet.create({
   orLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.borderSoft,
   },
   orText: {
     fontSize: FontSize.sm,
     color: Colors.muted,
   },
-  drawRow: {
-    gap: 10,
-    paddingRight: Space.x4,
-  },
+  /* 行本身不留右空隙：间距只存在于卡与卡之间，滚动到底时末卡贴齐右缘 */
+  drawRow: {},
+  /* 票卡间距 10（= snapToInterval 计算口径 DRAW_CARD_GAP）；间距只加在非末卡，末卡不留右空隙。
+     Web 端吸附走内联 scrollSnapType/scrollSnapAlign（RNW 0.21 不透传 snapToInterval 且
+     StyleSheet.create 会剥掉非 RN 属性） */
+  drawItem: {},
   /* Select Draw 票卡（13:1665: 151×62 r11, 绿渐变 / 灰 #C7D1D1） */
   drawCard: {
     width: 151,
@@ -508,5 +592,21 @@ const styles = StyleSheet.create({
   drawCodeText: {
     fontSize: 12,
     fontWeight: FontWeight.semibold,
+  },
+  /* OCR 候选弹框列表 */
+  ocrCandidateList: {
+    gap: Space.x4,
+  },
+  ocrCandidateRow: {
+    height: 44,
+    backgroundColor: '#F2F2F2',
+    borderRadius: Radius.md,
+    paddingHorizontal: Space.x6,
+    justifyContent: 'center',
+  },
+  ocrCandidateText: {
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
+    color: Colors.text,
   },
 });

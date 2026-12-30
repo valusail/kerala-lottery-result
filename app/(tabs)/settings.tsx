@@ -55,7 +55,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.screen}>
-      <PageHeader withDivider />
+      <PageHeader />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Settings</Text>
 
