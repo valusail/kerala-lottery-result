@@ -1,14 +1,6 @@
 /** 列表下拉刷新及触底加载，Figma 1997:5799 / 1997:6174；正文保持原位。 */
 import { createContext, useCallback, useEffect, useRef, type ComponentProps } from 'react';
-import {
-  Image,
-  Platform,
-  StyleSheet,
-  type NativeScrollEvent,
-  type ScrollViewProps,
-  type ViewStyle,
-} from 'react-native';
-import { Images } from '@/src/assets/images';
+import { Platform, StyleSheet, type NativeScrollEvent, type ScrollViewProps, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView, type GestureType } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -23,6 +15,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { PullRefreshIndicator } from '@/src/components/PullRefreshIndicator';
 
 // 防止移动浏览器把顶部下拉继续传给文档并触发整页刷新。
 const WEB_SCROLL_STYLE = { overscrollBehaviorY: 'contain' } as ViewStyle;
@@ -35,6 +28,8 @@ type RefreshScrollViewProps = Omit<ScrollViewProps, 'onScroll'> & {
   ref?: ComponentProps<typeof Animated.ScrollView>['ref'];
   onRefresh: () => Promise<unknown>;
   isActive: boolean;
+  enablePullToRefresh: boolean;
+  enableLoadMore: boolean;
   scrollOffset?: SharedValue<number>;
   onEndReached?: () => void;
 };
@@ -44,6 +39,8 @@ export const ParentScrollGestureContext = createContext<GestureType | null>(null
 export function RefreshScrollView({
   onRefresh,
   isActive,
+  enablePullToRefresh,
+  enableLoadMore,
   scrollOffset,
   onEndReached,
   children,
@@ -72,7 +69,7 @@ export function RefreshScrollView({
   }, [rotation, top]);
 
   useEffect(() => {
-    if (!isActive) {
+    if (!isActive || !enablePullToRefresh) {
       generation.current += 1;
       cancelAnimation(top);
       cancelAnimation(rotation);
@@ -80,7 +77,7 @@ export function RefreshScrollView({
       isBusy.set(false);
       isPulling.set(false);
     }
-  }, [isActive, isBusy, isPulling, rotation, top]);
+  }, [enablePullToRefresh, isActive, isBusy, isPulling, rotation, top]);
 
   const refresh = useCallback(async () => {
     const currentGeneration = ++generation.current;
@@ -107,7 +104,7 @@ export function RefreshScrollView({
     const offset = Math.max(0, event.contentOffset.y);
     const previousOffset = scrollY.get();
     scrollY.set(offset);
-    if (!isActive || !onEndReached) return;
+    if (!isActive || !enableLoadMore || !onEndReached) return;
     const viewport = event.layoutMeasurement.height;
     const nearEnd = viewport > 0 && event.contentSize.height - viewport - offset <= viewport / 4;
     if (nearEnd && offset > previousOffset && !isBusy.get()) {
@@ -129,6 +126,10 @@ export function RefreshScrollView({
   function finishPull(success: boolean) {
     'worklet';
     isPulling.set(false);
+    if (!isActive || !enablePullToRefresh) {
+      top.set(withSpring(HIDDEN_TOP, SPRING));
+      return;
+    }
     if (!success || top.get() < MAX_TOP) {
       top.set(withSpring(HIDDEN_TOP, SPRING));
       return;
@@ -146,7 +147,7 @@ export function RefreshScrollView({
 
   const nativeScroll = Gesture.Native();
   const pull = Gesture.Pan()
-    .enabled(isActive)
+    .enabled(isActive && enablePullToRefresh)
     .manualActivation(true)
     .maxPointers(1)
     .blocksExternalGesture(nativeScroll)
@@ -190,12 +191,14 @@ export function RefreshScrollView({
   }
   function startWebPull(x: number, y: number) {
     endWebPull(false);
-    if (isActive && scrollY.get() <= 0.5 && !isBusy.get()) webStart.current = { x, y };
+    if (enablePullToRefresh && isActive && scrollY.get() <= 0.5 && !isBusy.get()) {
+      webStart.current = { x, y };
+    }
   }
   function moveWebPull(x: number, y: number) {
     const start = webStart.current;
     if (!start) return;
-    if (!isActive || scrollY.get() > 0.5) return endWebPull(false);
+    if (!enablePullToRefresh || !isActive || scrollY.get() > 0.5) return endWebPull(false);
     const dx = Math.abs(x - start.x);
     const dy = y - start.y;
     if (!isPulling.get()) {
@@ -225,7 +228,7 @@ export function RefreshScrollView({
   const indicator = (
     <Animated.View pointerEvents="none" accessible={false} style={[styles.indicator, position]}>
       <Animated.View style={[styles.asset, spin]}>
-        <Image source={Images.homeRefresh} style={styles.image} />
+        <PullRefreshIndicator />
       </Animated.View>
     </Animated.View>
   );
@@ -275,10 +278,7 @@ export function RefreshScrollView({
 }
 
 const styles = StyleSheet.create({
-  // History places the scroll viewport below a persistent PageHeader. Clip the hidden
-  // indicator so its negative initial position cannot paint over that header.
-  root: { flex: 1, overflow: 'hidden' },
+  root: { flex: 1 },
   indicator: { position: 'absolute', top: 0, left: '50%', marginLeft: -22, width: 44, height: 44, zIndex: 2 },
   asset: { position: 'absolute', left: -20, top: -20, width: 84, height: 84 },
-  image: { width: 84, height: 84 },
 });

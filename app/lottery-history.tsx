@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
-import { View, Text, Image, Pressable, TextInput, ScrollView, StyleSheet, RefreshControl } from 'react-native';
-import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Platform, View, Text, Image, Pressable, TextInput, StyleSheet } from 'react-native';
+import { router, useCanGoBack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
+import Animated, { useSharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
-import { ListSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
+import { GlobalLoading } from '@/src/components/GlobalLoading';
 import { PageNavBar } from '@/src/components/PageNavBar';
+import { RefreshScrollView } from '@/src/components/RefreshScrollView';
 import {
   UploadedHistoryChevron,
   UploadedHistoryCopy,
@@ -31,6 +34,10 @@ function copyText(value: string, label = 'Copied', unavailableLabel = 'Copy not 
 /** 单彩种历史开奖列表（设计 40:3992）：导航 + 金色概览卡 + 搜索 + 结果卡列表。 */
 export default function LotteryHistoryScreen() {
   const { t, language } = useI18n();
+  const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
+  const scrollY = useSharedValue(0);
+  const [pageNavHeight, setPageNavHeight] = useState(() => Math.max(insets.top, 0) + 45);
   const canGoBack = useCanGoBack();
   const { code, from } = useLocalSearchParams<{ code?: string; from?: string }>();
   const hasSource = typeof from === 'string' && from.length > 0;
@@ -39,10 +46,15 @@ export default function LotteryHistoryScreen() {
   const lottery = useLottery(code ?? null);
   const meta = lottery.data ?? lotteries?.find((m) => m.code === code) ?? lotteries?.find((m) => m.shortCode === code);
 
-  const results = useResults({ lotteryCode: code, pageSize: 20 });
+  const results = useResults({
+    lotteryCode: code,
+    statusGroup: 'FULL',
+    includeFirstPrizes: true,
+    pageSize: 5,
+  });
   const [query, setQuery] = useState('');
 
-  const all = useMemo(() => results.data?.items ?? [], [results.data?.items]);
+  const all = useMemo(() => results.items, [results.items]);
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return all;
@@ -54,7 +66,7 @@ export default function LotteryHistoryScreen() {
   }, [all, language, query]);
 
   const latest = all[0];
-  const drawsCount = results.data?.meta?.total ?? all.length;
+  const drawsCount = results.total ?? all.length;
   const weekday = meta?.drawWeekday
     ? new Date(Date.UTC(2024, 0, meta.drawWeekday)).toLocaleDateString(language, {
         weekday: 'long',
@@ -75,33 +87,60 @@ export default function LotteryHistoryScreen() {
     });
   };
 
+  const loadMoreResults = () => {
+    if (results.hasNextPage && !results.isError && !results.isFetching && !results.isFetchingNextPage) {
+      void results.fetchNextPage({ cancelRefetch: false });
+    }
+  };
+
+  const retryLoadMoreResults = () => {
+    void results.fetchNextPage({ cancelRefetch: false });
+  };
+
   return (
     <View style={styles.screen}>
-      {/* 导航（40:4095）：状态栏避让 + 返回 24 + 左对齐标题/副标题 + 右侧星标 */}
-      <PageNavBar
-        align="left"
-        title={`${meta?.name ?? code ?? t('draw.draws')} · ${latest?.drawNo ?? code}`}
-        subtitle={[weekday, t('draw.draws', { count: drawsCount })].filter(Boolean).join(' · ')}
-        onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())}
-        right={
-          <View style={styles.navStarBox}>
-            <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />
-          </View>
-        }
-      />
-
-      {results.isLoading ? (
-        <ListSkeleton rows={4} />
-      ) : results.isError ? (
-        <ErrorState
-          title={t('error.historyUnavailable')}
-          subtitle={t('error.sourceDidNotRespond')}
-          onRetry={() => void results.refresh()}
+      {/* 导航（40:4095）：绝对定位覆盖在滚动视口上，坐标结构对齐 orders。 */}
+      <Animated.View
+        pointerEvents="box-none"
+        style={styles.pageHeader}
+        onLayout={(event) => setPageNavHeight(event.nativeEvent.layout.height)}
+      >
+        <PageNavBar
+          align="left"
+          title={`${meta?.name ?? code ?? t('draw.draws')} · ${latest?.drawNo ?? code}`}
+          subtitle={[weekday, t('draw.draws', { count: drawsCount })].filter(Boolean).join(' · ')}
+          onBack={() => (canGoBack && hasSource ? router.back() : replaceWithFallback())}
+          right={
+            <View style={styles.navStarBox}>
+              <Image source={Images.historyNavStar} style={styles.navStarIcon} resizeMode="contain" />
+            </View>
+          }
         />
+      </Animated.View>
+
+      {results.isLoading ? null : results.isError ? (
+        <View style={[styles.stateContent, { paddingTop: pageNavHeight }]}>
+          <ErrorState
+            title={t('error.historyUnavailable')}
+            subtitle={t('error.sourceDidNotRespond')}
+            onRetry={() => void results.refreshFirstPage()}
+          />
+        </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={results.isRefetching} onRefresh={() => results.refresh()} />}
+        <RefreshScrollView
+          isActive={isFocused}
+          enablePullToRefresh
+          enableLoadMore
+          onRefresh={() => results.refreshFirstPage()}
+          onEndReached={loadMoreResults}
+          scrollOffset={scrollY}
+          style={Platform.OS === 'web' ? undefined : { marginTop: pageNavHeight }}
+          contentContainerStyle={
+            Platform.OS === 'web'
+              ? [styles.content, { paddingTop: pageNavHeight, paddingBottom: Math.max(insets.bottom, Space.x12) }]
+              : [styles.content, { paddingBottom: Math.max(insets.bottom, Space.x12) }]
+          }
+          showsVerticalScrollIndicator={false}
         >
           {/* 金色概览卡（40:4080）：整图底 351×80 + 左侧 1st Prize / 右侧 时间+票面 */}
           <View style={styles.goldCard}>
@@ -163,10 +202,18 @@ export default function LotteryHistoryScreen() {
                   }
                 />
               ))}
+              {results.isFetchingNextPage ? (
+                <ActivityIndicator size="small" color={Colors.primary} style={styles.loadMoreIndicator} />
+              ) : results.isFetchNextPageError ? (
+                <Pressable accessibilityRole="button" style={styles.loadMoreRetry} onPress={retryLoadMoreResults}>
+                  <Text style={styles.loadMoreRetryText}>{t('common.retry')}</Text>
+                </Pressable>
+              ) : null}
             </View>
           )}
-        </ScrollView>
+        </RefreshScrollView>
       )}
+      <GlobalLoading show={results.isLoading} />
     </View>
   );
 }
@@ -229,6 +276,17 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  pageHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 3,
+    elevation: 3,
+  },
+  stateContent: {
+    flex: 1,
   },
   navStarBox: {
     position: 'absolute',
@@ -319,6 +377,19 @@ const styles = StyleSheet.create({
     color: Colors.text,
     outlineWidth: 0,
     outlineColor: 'transparent',
+  },
+  loadMoreIndicator: {
+    alignSelf: 'center',
+    marginVertical: 8,
+  },
+  loadMoreRetry: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  loadMoreRetryText: {
+    color: Colors.primary,
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.semibold,
   },
   /* 结果卡（40:3993: 白底 r12 + 1px #000@10% 描边） */
   card: {

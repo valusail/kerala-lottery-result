@@ -14,8 +14,8 @@ if [[ -z "$EXPO_PUBLIC_API_BASE_URL" ]]; then
   exit 1
 fi
 export EXPO_PUBLIC_API_BASE_URL
-# 接口未接入阶段，test 包与 Web/本地开发一致启用本地 mock 数据。
-export EXPO_PUBLIC_USE_MOCK=1
+# 测试 APK 使用测试网关，保持与 eas test profile 和当前接口接入状态一致。
+export EXPO_PUBLIC_USE_MOCK=0
 
 pnpm exec expo prebuild --platform android --no-clean --no-install
 # 原生自动链接和 JS 打包任务的缓存不识别 vConsole 与网关环境的切换。

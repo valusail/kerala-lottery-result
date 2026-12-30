@@ -25,7 +25,7 @@ import type {
 
 export interface ResultListResponse {
   items: ResultSummary[];
-  meta: PageMeta | null;
+  meta: PageMeta;
 }
 
 function formatPrizeNumber(entry: PrizeResponse): string {
@@ -172,6 +172,8 @@ function toDrawParams(params: ResultListParams): DrawSearchParams {
     fromDate: params.from,
     toDate: params.to,
     status: params.status,
+    statusGroup: params.statusGroup,
+    includeFirstPrizes: params.includeFirstPrizes,
     page: params.page,
     pageSize: params.pageSize,
   };
@@ -185,7 +187,12 @@ export async function fetchResultsApi(
   const data = await fetchDrawsApi(toDrawParams(params), signal);
   return {
     items: data.items.map(toResultSummary),
-    meta: { nextCursor: null, total: data.total },
+    meta: {
+      nextCursor: null,
+      page: data.page,
+      pageSize: data.pageSize,
+      total: data.total,
+    },
   };
 }
 
