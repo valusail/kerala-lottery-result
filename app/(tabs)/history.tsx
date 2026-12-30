@@ -113,6 +113,8 @@ export default function HistoryScreen() {
           ref={isAndroid ? scrollRef : undefined}
           isActive={isFocused}
           onRefresh={() => refresh()}
+          enablePullToRefresh
+          enableLoadMore={false}
           scrollOffset={scrollY}
           style={isWeb ? undefined : { marginTop: pageHeaderHeight }}
           contentContainerStyle={isWeb ? [styles.content, { paddingTop: pageHeaderHeight }] : styles.content}

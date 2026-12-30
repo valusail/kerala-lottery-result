@@ -1,3 +1,5 @@
+import type { StatusGroup } from './api';
+
 /**
  * Kerala Lottery Results — 后端 DTO 契约。
  * 字段以技术方案第 6/7 节的 API 契约为准；状态枚举 A4（Full/Flash 映射）未定，
@@ -119,6 +121,10 @@ export interface PageMeta {
   /** 下一页游标，null 表示到底。 */
   nextCursor: string | null;
   total: number | null;
+  /** 当前页码，从 1 开始。 */
+  page: number;
+  /** 服务端实际返回的每页条数。 */
+  pageSize: number;
 }
 
 /** 结果列表查询参数。 */
@@ -128,6 +134,8 @@ export interface ResultListParams {
   from?: string;
   to?: string;
   status?: ResultStatus;
+  statusGroup?: StatusGroup;
+  includeFirstPrizes?: boolean;
   page?: number;
   pageSize?: number;
   cursor?: string;

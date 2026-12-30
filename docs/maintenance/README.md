@@ -1,5 +1,62 @@
 # 项目维护
 
+### 2026-12-30 单彩种历史页滚动体验对齐 orders
+
+**目标与风险**
+
+单彩种历史页的刷新动画和底部加载反馈需要与 remittance-app orders 页使用相同的滚动视口结构。页面头部坐标、刷新指示器裁剪和图片渲染方式会直接影响下拉跟手效果。
+
+**实际改动**
+
+- `src/components/PullRefreshIndicator.tsx`、`src/components/RefreshScrollView.tsx`：使用 Kerala Results 主色系绘制清晰的矢量下拉刷新指示器，恢复根节点 `flex: 1`，移除会裁剪负位移刷新图标的 `overflow: hidden`。
+- `src/components/GlobalLoading.tsx`、`app/lottery-history.tsx`：首次结果请求使用全屏居中的加载层。下拉刷新继续使用滚动容器顶部指示器，触底加载下一页继续使用列表底部的小型指示器。
+- `app/lottery-history.tsx`：将 `PageNavBar` 改为绝对定位覆盖层，滚动视口使用 `marginTop` 和 Web `paddingTop` 对齐 orders 的 toolbar 结构，并传入 `scrollOffset`。底部加载指示器改为居中显示和 `marginVertical: 8`。
+- `src/api/ts/result.ts`、`src/api/results.ts`、`app/lottery-history.tsx`：单彩种历史查询固定传 `statusGroup=FULL` 与 `includeFirstPrizes=true`，每页继续请求 5 条。
+- `scripts/build-test-local-android.sh`：测试 APK 改为使用测试网关并设置 `EXPO_PUBLIC_USE_MOCK=0`。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过。
+- `pnpm build:test:web` 通过，13 个静态路由成功导出。
+- `pnpm build:test:local:android` 通过，生成 `dist/keralaLotteryTest.apk`。
+- CUA Web 受控浏览器确认 `/lottery-history?code=AKSHAYA&from=history` 使用覆盖式顶部导航，触底后仍能追加下一页，滚动视口和列表内容没有出现布局错误。
+- Android 模拟器 `Medium_Phone_API_37.0` 已安装最新 APK。设备上使用 `BT` 彩种页加载真实历史卡片，执行下拉手势时抓到刷新图标位于顶部内容区并跟随下拉，列表和页头没有被裁剪。`AKSHAYA` 在当前测试网关返回 0 条数据，因此该参数只验证了空状态。
+- 测试网关 curl 验证 `gameKey=BHAGYATHARA&statusGroup=FULL&includeFirstPrizes=true&pageSize=5` 返回完整开奖结果。
+- 最新 Android APK 使用真实测试网关加载 `BHAGYATHARA`，设备截图确认主色系矢量刷新图标清晰、尺寸收敛在刷新窗口内。
+
+**遗留问题**
+
+- 尚未在 Android 设备上通过真实网关的长列表完整触发下一页底部加载指示器。
+- 真实设备和生产发布仍需单独验证。
+
+### 2026-12-30 历史列表公共刷新与分页加载
+
+**目标与风险**
+
+将单彩种历史页和彩种中心统一到可配置的刷新滚动容器。单彩种历史需要按 `/draws` 分页追加，彩种中心继续使用一次返回全量配置的 `/lotteries` 接口。分页请求、刷新重置和触底重复触发会影响历史卡片的完整性与请求并发状态。
+
+**实际改动**
+
+- `src/components/RefreshScrollView.tsx`：新增必填的 `enablePullToRefresh` 与 `enableLoadMore` 外层开关。原生和 Web 下拉手势、触底检测分别受开关控制。
+- `src/hooks/useResults.ts`、`src/api/results.ts`、`src/api/ts/result.ts`：结果查询改为 `useInfiniteQuery`，按 1-based 页码请求并合并去重结果，保留 `page`、`pageSize` 和 `total` 元数据。刷新会重置并重新请求第一页。
+- `app/lottery-history.tsx`：改用 `RefreshScrollView`，开启下拉刷新和上拉加载，每页请求 5 条结果，增加触底分页、加载中指示器和下一页失败重试。
+- `app/(tabs)/history.tsx`：显式开启下拉刷新并关闭上拉加载，保持 `/lotteries` 全量配置行为。
+
+**验证结果**
+
+- `pnpm typecheck` 通过。
+- `pnpm lint` 通过。
+- `pnpm format:check` 通过。
+- `pnpm build:test:web` 通过，13 个静态路由成功导出。
+- `pnpm build:test:local:android` 通过，生成 `dist/keralaLotteryTest.apk`。
+- CUA Web 受控浏览器打开 `/lottery-history?code=AKSHAYA&from=history`，首屏显示 5 条结果，滚动接近底部后可以追加下一页。打开 `/history` 后触底滚动保持全量彩种列表，没有触发追加页。
+
+**遗留问题**
+
+- 尚未在受控浏览器中模拟下一页网络失败并验证底部 Retry 文案。
+- 当前没有连接 Android 设备，未完成原生下拉手势和触底加载手势验证。
+- 真实网关分页数据、真实设备和生产发布仍需单独验证。
+
 ### 2026-12-30 Apifox v1.6 接口接入与四语切换
 
 **目标与风险**
