@@ -8,7 +8,7 @@ import {
   fetchTodayDrawsApi,
   fetchUpcomingDrawsApi,
 } from '@/src/api/draws';
-import { fetchLotteriesApi as fetchWireLotteriesApi } from '@/src/api/lotteries';
+import { fetchLotteriesApi as fetchWireLotteriesApi, type LotteryListParams } from '@/src/api/lotteries';
 
 import type { DrawResponse, DrawSearchParams, LotteryResponse, PrizeResponse, ResultsResponse } from './ts/api';
 import type {
@@ -37,9 +37,9 @@ function toLotteryMeta(item: LotteryResponse): LotteryMeta {
     code: item.gameKey,
     name: item.name,
     shortCode: item.shortCode ?? item.gameKey,
-    malayalamName: item.nameMl ?? undefined,
     category: item.gameType === 'BUMPER' ? 'bumper' : 'weekly',
     drawWeekday: item.drawWeekday ?? undefined,
+    drawMonth: item.drawMonth ?? undefined,
     drawTime: item.drawTime ?? undefined,
     firstPrize: item.firstPrizeAmount,
     ticketPrice: item.ticketPrice,
@@ -47,7 +47,8 @@ function toLotteryMeta(item: LotteryResponse): LotteryMeta {
 }
 
 function toResultSummary(item: DrawResponse): ResultSummary {
-  const first = item.firstPrizes[0];
+  const firstPrizes = Array.isArray(item.firstPrizes) ? item.firstPrizes : [];
+  const first = firstPrizes[0];
   return {
     id: item.id,
     lotteryCode: item.gameKey,
@@ -60,7 +61,7 @@ function toResultSummary(item: DrawResponse): ResultSummary {
     updatedAt: item.updatedAt,
     completeness: {
       expected: null,
-      actual: item.firstPrizes.length,
+      actual: firstPrizes.length,
       isComplete: ['PROVISIONAL', 'COMPLETE', 'CORRECTED'].includes(item.resultStatus),
     },
     firstPrize: first?.amount ?? null,
@@ -108,8 +109,8 @@ function toResultDetail(draw: DrawResponse, results: ResultsResponse): ResultDet
 }
 
 /** 彩种配置列表，保留旧页面所需的 view model。 */
-export async function fetchLotteriesApi(signal?: AbortSignal): Promise<LotteryMeta[]> {
-  const data = await fetchWireLotteriesApi(signal);
+export async function fetchLotteriesApi(params: LotteryListParams = {}, signal?: AbortSignal): Promise<LotteryMeta[]> {
+  const data = await fetchWireLotteriesApi(params, signal);
   return data.map(toLotteryMeta);
 }
 

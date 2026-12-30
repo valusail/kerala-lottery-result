@@ -1,5 +1,48 @@
 # 项目维护
 
+### 2026-12-30 `/lottery-history` 概览卡使用最新开奖结果
+
+**目标与风险**
+
+`/lottery-history` 顶部金色概览卡的一等奖金额此前直接读取 `/lotteries` 彩种配置，页面历史列表虽然已经请求 `/api/v1/draws`，但最新开奖结果不会覆盖概览金额。这样当最新开奖的一等奖金额变化时，概览卡会继续显示旧配置。开奖时间和票价不属于 `/api/v1/draws` 的 `items` DTO，不能从该响应补造。
+
+**实际改动**
+
+- `app/lottery-history.tsx`：概览卡使用历史查询 `items[0]` 映射出的 `latest.firstPrize`，保证金额来自 `/api/v1/draws` 第一条数据的 `firstPrizes[0].amount`。开奖时间和票价均只读取 `latest`，接口缺少字段时保留标题并显示 `-` 占位符。
+- `src/api/lotteries.ts`、`src/api/results.ts`、`src/hooks/useLotteries.ts`、`app/(tabs)/history.tsx`：历史彩种目录按接口文档传 `includeHistory=true`，查询缓存键同时区分历史目录和默认目录。
+- `src/api/ts/api.ts`、`src/api/ts/result.ts`、`src/api/mock.ts`：彩票响应 DTO 对齐 API 1.7.0，移除旧的独立译名字段并加入可为空的 `drawMonth`。
+
+**验证结果**
+
+- `pnpm typecheck`、`pnpm lint` 和 `pnpm format:check` 通过。
+- 使用测试网关请求 `GET /api/v1/draws?gameKey=BHAGYATHARA&statusGroup=FULL&includeFirstPrizes=true&page=1&pageSize=5`，确认第一条 `BT-86` 的 `firstPrizes[0].amount` 为 `10000000.00`，概览金额由 `latest.firstPrize` 读取。
+- 额外请求 `gameKey=XMASNEWYEARBUMPER`，确认第一条 `BR-107` 的一等奖金额为 `200000000.00`，而 `/lotteries` 配置为 `250000000.00`，证明概览卡已使用开奖结果而不是配置金额。
+
+**遗留问题**
+
+- `/api/v1/draws` 第一条数据的 `scheduledAt` 为 `null`，因此概览卡右上角显示 `-`。`/draws` 响应不包含票价，因此票价显示为 `Ticket -`。真实设备和生产环境未在本轮验证。
+
+### 2026-12-30 首页摘要响应缺少一等奖数组
+
+**目标与风险**
+
+测试网关的 `/api/v1/home` 会在首页 `today` 和 `recent` 摘要中省略 `firstPrizes`。首页将摘要交给结果适配器时，直接读取缺失数组的第一个元素会使 `HomeScreen` 崩溃。
+
+**实际改动**
+
+- `src/api/ts/api.ts`：将 `DrawResponse.firstPrizes` 标记为可选，记录首页和列表摘要允许省略该字段。
+- `src/api/results.ts`：映射结果摘要前把缺失或非数组的 `firstPrizes` 归一为空数组，并使用归一后的长度计算完整度。
+
+**验证结果**
+
+- 直接请求测试网关 `GET /api/v1/home`，确认 HTTP 200、业务码 `0000`，`today` 和 `recent` 的 draw 对象均未返回 `firstPrizes`。
+- `pnpm typecheck`、`pnpm lint` 和 `pnpm format:check` 通过。
+- `pnpm build:test:web` 通过，13 个静态路由成功导出。
+
+**遗留问题**
+
+- 本轮未验证真实 Android/iOS 设备和生产网关。
+
 ### 2026-12-30 单彩种历史页滚动体验对齐 orders
 
 **目标与风险**

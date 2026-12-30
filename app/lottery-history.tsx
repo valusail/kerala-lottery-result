@@ -67,6 +67,12 @@ export default function LotteryHistoryScreen() {
 
   const latest = all[0];
   const drawsCount = results.total ?? all.length;
+  // `/draws` is the source of the latest result. Its DTO does not include a
+  // ticket price, and scheduledAt can be null, so keep the card labels visible
+  // and use a placeholder when either field is missing.
+  const overviewPrize = latest?.firstPrize ?? null;
+  const overviewDrawTime = latest?.drawTime ?? null;
+  const overviewTicketPrice = latest?.ticketPrice ?? null;
   const weekday = meta?.drawWeekday
     ? new Date(Date.UTC(2024, 0, meta.drawWeekday)).toLocaleDateString(language, {
         weekday: 'long',
@@ -141,12 +147,14 @@ export default function LotteryHistoryScreen() {
             <View style={styles.goldContent}>
               <View>
                 <Text style={styles.goldKicker}>{t('draw.firstPrize')}</Text>
-                <Text style={styles.goldValue}>{meta?.firstPrize ? formatINRCompact(meta.firstPrize) : '—'}</Text>
+                <Text style={styles.goldValue}>{overviewPrize ? formatINRCompact(overviewPrize) : '—'}</Text>
               </View>
               <View>
-                <Text style={styles.goldTime}>{meta?.drawTime ? `${formatDrawTime(meta.drawTime)} IST` : ''}</Text>
+                <Text style={styles.goldTime}>
+                  {overviewDrawTime ? `${formatDrawTime(overviewDrawTime)} IST` : '-'}
+                </Text>
                 <Text style={styles.goldTicket}>
-                  {meta?.ticketPrice ? t('draw.ticket', { amount: formatINR(meta.ticketPrice) }) : ''}
+                  {t('draw.ticket', { amount: overviewTicketPrice ? formatINR(overviewTicketPrice) : '-' })}
                 </Text>
               </View>
             </View>
