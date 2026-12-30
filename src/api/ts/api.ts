@@ -49,7 +49,8 @@ export interface DrawResponse {
   sourceCode: string | null;
   changedTiers: string[];
   partialPreview: PartialPreviewResponse | null;
-  firstPrizes: PrizeResponse[];
+  /** 首页和列表摘要可能省略一等奖明细，详情接口才保证返回该数组。 */
+  firstPrizes?: PrizeResponse[];
 }
 
 export interface DrawPageResponse {
@@ -66,9 +67,8 @@ export interface LotteryResponse {
   coverage: number;
   nextDraw: string | null;
   shortCode: string | null;
-  nameZh: string | null;
-  nameMl: string | null;
   drawWeekday: number | null;
+  drawMonth: number | null;
   drawTime: string | null;
   ticketPrice: string | null;
   firstPrizeAmount: string | null;

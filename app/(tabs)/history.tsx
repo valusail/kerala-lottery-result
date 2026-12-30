@@ -34,7 +34,7 @@ export default function HistoryScreen() {
   const [category, setCategory] = useState<'weekly' | 'bumper'>('weekly');
   const [introHeight, setIntroHeight] = useState(INITIAL_INTRO_HEIGHT);
   const [pageHeaderHeight, setPageHeaderHeight] = useState(() => Math.max(insets.top, 0) + INITIAL_PAGE_HEADER_HEIGHT);
-  const { data: lotteries, isLoading, isError, refresh } = useLotteries();
+  const { data: lotteries, isLoading, isError, refresh } = useLotteries({ includeHistory: true });
   const { t, language } = useI18n();
   // The Figma frame uses a fixed Monday sample. Keep live gateway cards date-driven.
   const isMockEnabled = process.env.EXPO_PUBLIC_USE_MOCK === '1';
