@@ -138,9 +138,29 @@ function groupPrizeEntries(entries: PrizeResponse[]): PrizeGroup[] {
 }
 
 function toResultDetail(draw: DrawResponse, results: ResultsResponse): ResultDetail {
+  const prizes = groupPrizeEntries(results.entries);
+  /** PARTIAL 态（接口文档口径：partialPreview "仅在 PARTIAL 且有已确认号码时返回"，
+      results.entries 只含有效中奖记录）：奖金未定 —— 首奖组 amount 强制 null，
+      触发 PrizeTierCard 的 isPending 分支（金色 "Partial · Prize pending" 带，设计 21:2762/首页卡片详情）。
+      entries 无首奖组时，用 partialPreview 的快报号补一组（不可用于判奖，仅展示）。 */
+  if (draw.resultStatus === 'PARTIAL') {
+    const first = prizes.find((g) => g.tier === 'first');
+    if (first) {
+      first.amount = null;
+    } else if (draw.partialPreview) {
+      const { series, numberValue } = draw.partialPreview;
+      prizes.unshift({
+        tier: 'first',
+        label: '1st Prize',
+        amount: null,
+        numbers: [series ? `${series} ${numberValue}` : numberValue],
+        region: null,
+      });
+    }
+  }
   return {
     ...toResultSummary(draw),
-    prizes: groupPrizeEntries(results.entries),
+    prizes,
     notes: results.available ? [] : ['Prize numbers are not available yet.'],
     source: {
       provider: draw.sourceCode ?? 'Kerala State Lotteries',

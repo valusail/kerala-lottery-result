@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
 import { router, useCanGoBack, useLocalSearchParams } from 'expo-router';
 
-import { DetailSkeleton, CardSkeleton } from '@/src/components/Skeleton';
+import { DetailSkeleton } from '@/src/components/Skeleton';
 import { ErrorState } from '@/src/components/EmptyState';
 import { PageNavBar } from '@/src/components/PageNavBar';
 import { PrizeTierCard, NumberFinder, filterPrizesByQuery } from '@/src/components/PrizeTierCard';
@@ -87,11 +87,7 @@ export default function DrawDetailScreen() {
           跳转携带 status/name/drawNo 时按真实状态出骨架（不猜、不跳动），缺省按 unknown 全量占位 */}
       <ScrollView contentContainerStyle={styles.content} scrollEnabled={!detail.isLoading}>
         {detail.isLoading ? (
-          skeletonVariant === 'partial' || skeletonVariant === 'pending' ? (
-            <CardSkeleton />
-          ) : (
-            <DetailSkeleton variant={skeletonVariant} name={name} drawNo={drawNo} />
-          )
+          <DetailSkeleton variant={skeletonVariant} name={name} drawNo={drawNo} />
         ) : detail.isError || !d ? (
           <ErrorState
             title={t('error.resultUnavailable')}

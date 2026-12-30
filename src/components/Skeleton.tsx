@@ -461,9 +461,15 @@ export function DetailSkeleton({
         </View>
       ) : null}
 
-      {/* 核验按钮：按用户要求灰块遮住（不渲染真实按钮外观）；高度/上距与真实一致
-          （partial 描边 h46 / 其余实心 h44，marginTop 23）→ 出数据后原位替换、零漂移 */}
-      <SkeletonBlock height={outlineButton ? 46 : 44} radius={Radius.md} style={{ marginTop: 23 }} />
+      {/* 核验按钮：partial 态按设计稿（首页卡片详情骨架）直接渲染真实描边按钮（透明底 + #008365 描边/文字, h46），
+          出数据后与 draw-detail verifyBtnOutline 原位重合；其余变体灰块盖住（不渲染真实按钮外观） */}
+      {outlineButton ? (
+        <View style={styles.detailVerifyOutline}>
+          <Text style={styles.detailVerifyTextOutline}>Verify on official website</Text>
+        </View>
+      ) : (
+        <SkeletonBlock height={44} radius={Radius.md} style={{ marginTop: 23 }} />
+      )}
 
       {/* About 区（静态文案，与 draw-detail about 一致——直接渲染真实文字，不依赖接口，出数据后零变化） */}
       <Text style={styles.detailAboutTitle}>About Results</Text>
@@ -715,12 +721,16 @@ const styles = StyleSheet375.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  /* partial 描边版（verifyBtnOutline：透明底 + #008365 描边/文字 h46） */
+  /* partial 描边版（verifyBtnOutline：透明底 + #008365 描边/文字 h46, marginTop 23） */
   detailVerifyOutline: {
+    marginTop: 23,
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: Colors.verify,
     height: 46,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   detailVerifyText: {
     fontSize: 16,
@@ -729,7 +739,10 @@ const styles = StyleSheet375.create({
     includeFontPadding: false,
   },
   detailVerifyTextOutline: {
+    fontSize: 16,
+    fontWeight: 600,
     color: Colors.verify,
+    includeFontPadding: false,
   },
   /* pending 空态文案（draw-detail emptyPrizeText：14 灰 居中） */
   detailEmptyPrizeText: {
