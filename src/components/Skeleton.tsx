@@ -362,7 +362,7 @@ export function DetailSkeleton({
         <>
           {/* Consolation prize（无图标：系列长号 2/行，共 11 个 = 5 组 BL/BM + 末行 1 个 BL；
               与 mock res_bt_85 一致 → 骨架与出数据后完全同行数，零跳动） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <View style={styles.detailCardInner}>
               <DetailCardHead label="Consolation prize" amountW={50} />
               <ChipsRow2 first />
@@ -374,7 +374,7 @@ export function DetailSkeleton({
             </View>
           </View>
           {/* 2nd Prize（奖牌 + 光晕 h97 + 地区长号 Kollam） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <Image
               source={Images.prizeCardGlow2nd}
               style={[styles.detailGlow, styles.detailGlow2nd]}
@@ -390,7 +390,7 @@ export function DetailSkeleton({
             </View>
           </View>
           {/* 3rd Prize（铜牌 + 光晕 h97 + 地区长号 Kannur） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <Image
               source={Images.prizeCardGlow3rd}
               style={[styles.detailGlow, styles.detailGlow3rd]}
@@ -406,7 +406,7 @@ export function DetailSkeleton({
             </View>
           </View>
           {/* 4th Prize（15 个 → 4/行 ×4，末行 3） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <View style={styles.detailCardInner}>
               <DetailCardHead label="4th Prize" amountW={50} />
               <ChipsRow4 first />
@@ -416,7 +416,7 @@ export function DetailSkeleton({
             </View>
           </View>
           {/* 5th Prize（6 个 → 4/行 ×2，末行 2） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <View style={styles.detailCardInner}>
               <DetailCardHead label="5th Prize" amountW={48} />
               <ChipsRow4 first />
@@ -424,7 +424,7 @@ export function DetailSkeleton({
             </View>
           </View>
           {/* 6th Prize（24 个 → 4/行 ×6） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <View style={styles.detailCardInner}>
               <DetailCardHead label="6th Prize" amountW={46} />
               <ChipsRow4 first />
@@ -436,7 +436,7 @@ export function DetailSkeleton({
             </View>
           </View>
           {/* 7th Prize（10 个「整串」 → 4/行 ×3，末行 2） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <View style={styles.detailCardInner}>
               <DetailCardHead label="7th Prize" amountW={38} />
               <ChipsRow4 first />
@@ -445,7 +445,7 @@ export function DetailSkeleton({
             </View>
           </View>
           {/* 9th Prize（1 个 → 末行 1 枚 4 等分槽位） */}
-          <View style={[styles.detailCard, { marginTop: 12 }]}>
+          <View style={[styles.detailCard, { marginTop: 16 }]}>
             <View style={styles.detailCardInner}>
               <DetailCardHead label="9th Prize" amountW={34} />
               <ChipsRow4 short={1} first />

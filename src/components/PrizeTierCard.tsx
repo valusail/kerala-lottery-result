@@ -8,6 +8,7 @@ import { Toast } from '@/src/lib/toast';
 import { StyleSheet375 } from '@/src/lib/style-sheet-375';
 import { Colors, FontSize, FontWeight, Radius, Space } from '@/src/theme';
 import { formatINR } from '@/src/utils/format';
+import { useI18n } from '@/src/i18n';
 
 import type { PrizeGroup } from '@/src/api/ts/result';
 
@@ -77,6 +78,7 @@ function Chip({ value, last, gap }: { value: string; last: boolean; gap: number 
  * 本文件所有长度均按 375 设计稿尺寸书写，经 StyleSheet375.create 随屏宽等比缩放。
  */
 export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: boolean }) {
+  const { t } = useI18n();
   const icon = ICONS[group.tier];
   const glow = GLOW[group.tier];
   /**
@@ -113,7 +115,7 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
 
   const head = isPending ? (
     <View style={styles.head}>
-      <Text style={styles.pendingTitle}>{'Partial · Prize pending'}</Text>
+      <Text style={styles.pendingTitle}>{`${t('status.partial')} · ${t('status.prizePending')}`}</Text>
     </View>
   ) : (
     <View style={styles.head}>
@@ -166,7 +168,9 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
               </View>
             </View>
             {group.region ? <Text style={styles.regionCenter}>{group.region}</Text> : null}
-            {isPending && group.numbers.length === 0 ? <Text style={styles.pending}>Prize pending</Text> : null}
+            {isPending && group.numbers.length === 0 ? (
+              <Text style={styles.pending}>{t('status.prizePending')}</Text>
+            ) : null}
           </>
         ) : group.numbers.length > 0 ? (
           <>
@@ -208,7 +212,7 @@ export function PrizeTierCard({ group, isFirst }: { group: PrizeGroup; isFirst: 
         ) : (
           <>
             {head}
-            <Text style={styles.pending}>Prize pending</Text>
+            <Text style={styles.pending}>{t('status.prizePending')}</Text>
           </>
         )}
       </View>

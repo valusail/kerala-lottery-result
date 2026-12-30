@@ -70,12 +70,17 @@ interface I18nContextValue {
   options: readonly LanguageOption[];
   setLanguage: (language: Language) => void;
   t: (key: string, params?: TranslationParams) => string;
+  /** 语言气泡（我方 UI）是否打开；由页头胶囊切换，选完/切 tab 收起。 */
+  bubbleOpen: boolean;
+  toggleBubble: () => void;
+  closeBubble: () => void;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(DEFAULT_LANGUAGE);
+  const [bubbleOpen, setBubbleOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -102,6 +107,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     if (typeof document !== 'undefined') document.documentElement.lang = next;
   }, []);
 
+  const toggleBubble = useCallback(() => setBubbleOpen((open) => !open), []);
+  const closeBubble = useCallback(() => setBubbleOpen(false), []);
+
   useEffect(() => {
     if (typeof document !== 'undefined') document.documentElement.lang = language;
   }, [language]);
@@ -115,8 +123,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       options: LANGUAGE_OPTIONS,
       setLanguage,
       t: (key, params) => translate(language, key, params),
+      bubbleOpen,
+      toggleBubble,
+      closeBubble,
     };
-  }, [language, setLanguage]);
+  }, [language, setLanguage, bubbleOpen, toggleBubble, closeBubble]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

@@ -63,7 +63,16 @@ export default function LotteryHistoryScreen() {
     : '';
 
   const openDetail = (item: ResultSummary) => {
-    router.navigate({ pathname: '/draw-detail', params: { id: item.id, from: 'lottery-history' } });
+    router.navigate({
+      pathname: '/draw-detail',
+      params: {
+        id: item.id,
+        status: item.status,
+        name: item.lotteryName,
+        drawNo: item.drawNo,
+        from: 'lottery-history',
+      },
+    });
   };
 
   return (

@@ -6,7 +6,7 @@ import { PageHeader } from '@/src/components/PageHeader';
 import { UploadedRightArrow } from '@/src/components/UploadedArrows';
 import { LotteryCard } from '@/src/components/LotteryCard';
 import { AdCard } from '@/src/components/AdCard';
-import { ListSkeleton } from '@/src/components/Skeleton';
+import { AdCardSkeleton, LotteryCardSkeleton } from '@/src/components/Skeleton';
 import { ErrorState, EmptyState } from '@/src/components/EmptyState';
 import { TodayDrawCard } from '@/src/components/TodayDrawCard';
 import { useLotteries } from '@/src/hooks/useLotteries';
@@ -36,21 +36,31 @@ export default function HomeScreen() {
 
   // Push a new detail entry so the back action returns to the exact Home state
   // that opened it, including the Explore scroll position.
-  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id, from: 'home' } });
+  // 跳转详情带上 status/name/drawNo（详情页按真实状态出骨架），保留 release 的 from 回退参数
+  const openDetail = (item: ResultSummary) =>
+    router.navigate({
+      pathname: '/draw-detail',
+      params: { id: item.id, status: item.status, name: item.lotteryName, drawNo: item.drawNo, from: 'home' },
+    });
 
   return (
     <View style={styles.screen}>
       <PageHeader withBand />
       <ScrollView
         contentContainerStyle={styles.content}
+        scrollEnabled={!home.isLoading}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={home.isRefetching} onRefresh={() => home.refresh()} tintColor={Colors.primary} />
         }
       >
-        <Text style={styles.pageTitle}>{t('home.title')}</Text>
-        <TodayDrawCard latest={latest} onPress={latest ? () => openDetail(latest.id) : undefined} />
+        <TodayDrawCard
+          latest={latest}
+          onPress={latest ? () => openDetail(latest) : undefined}
+          loading={home.isLoading}
+        />
         <View style={styles.adSlot}>
-          <AdCard image={Images.homeAdEtMoney} onPress={() => undefined} />
+          {home.isLoading ? <AdCardSkeleton /> : <AdCard image={Images.homeAdEtMoney} onPress={() => undefined} />}
         </View>
 
         <View style={styles.exploreHead}>
@@ -65,8 +75,21 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
+        {/* 局部骨架：仅在首次无数据加载中替换接口数据区（Today 文字位 + Explore 卡内容位）；
+            有缓存数据/出错时不出现整页骨架，静态卡面图/广告图/标题始终渲染，数据到位无抖动 */}
         {home.isLoading ? (
-          <ListSkeleton rows={3} />
+          <View style={styles.grid}>
+            {[0, 1, 2].map((row) => (
+              <View key={row} style={styles.gridRow}>
+                <View style={styles.gridCol}>
+                  <LotteryCardSkeleton />
+                </View>
+                <View style={styles.gridCol}>
+                  <LotteryCardSkeleton />
+                </View>
+              </View>
+            ))}
+          </View>
         ) : home.isError ? (
           <ErrorState
             title={t('error.resultsUnavailable')}
@@ -83,7 +106,7 @@ export default function HomeScreen() {
                   <LotteryCard
                     item={first}
                     meta={metaByCode.get(first.lotteryCode)}
-                    onPress={() => openDetail(first.id)}
+                    onPress={() => openDetail(first)}
                   />
                 </View>
                 {second ? (
@@ -91,7 +114,7 @@ export default function HomeScreen() {
                     <LotteryCard
                       item={second}
                       meta={metaByCode.get(second.lotteryCode)}
-                      onPress={() => openDetail(second.id)}
+                      onPress={() => openDetail(second)}
                     />
                   </View>
                 ) : (
@@ -108,14 +131,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
-  content: { paddingTop: 16, paddingBottom: 24 },
-  pageTitle: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
-    color: Colors.text,
-    marginHorizontal: M,
-    marginBottom: 12,
-  },
+  content: { paddingTop: 15, paddingBottom: 24 },
   adSlot: {
     marginHorizontal: M,
     marginBottom: 16,

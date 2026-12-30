@@ -46,7 +46,9 @@ export function TodayDrawCard({
       {loading ? (
         <SkeletonBlock width="50.43%" height={24} radius={8} style={styles.name} />
       ) : (
-        <Text style={styles.name}>{latest ? latest.lotteryName : 'No result yet'}</Text>
+        <Text style={styles.name} numberOfLines={1}>
+          {latest ? latest.lotteryName : 'No result yet'}
+        </Text>
       )}
 
       {/* 状态 pill（12:315: 白 r12 高24, 右10 @ y10; 点 4×4 #075B49 + 状态 12/400 黑） */}
@@ -178,7 +180,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: '2.85%',
     top: '17.82%',
-    width: '50.43%',
+    width: '64%',
     fontSize: 24,
     fontWeight: FontWeight.bold,
     color: Colors.text,

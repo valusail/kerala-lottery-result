@@ -47,7 +47,9 @@ function toLotteryMeta(item: LotteryResponse): LotteryMeta {
 }
 
 function toResultSummary(item: DrawResponse): ResultSummary {
-  const first = item.firstPrizes[0];
+  /** 真实接口可能不返回 firstPrizes（类型上必填但 wire 缺省），按空数组兜底。 */
+  const firstPrizes = item.firstPrizes ?? [];
+  const first = firstPrizes[0];
   return {
     id: item.id,
     lotteryCode: item.gameKey,
@@ -60,7 +62,7 @@ function toResultSummary(item: DrawResponse): ResultSummary {
     updatedAt: item.updatedAt,
     completeness: {
       expected: null,
-      actual: item.firstPrizes.length,
+      actual: firstPrizes.length,
       isComplete: ['PROVISIONAL', 'COMPLETE', 'CORRECTED'].includes(item.resultStatus),
     },
     firstPrize: first?.amount ?? null,
@@ -74,12 +76,55 @@ function toResultSummary(item: DrawResponse): ResultSummary {
   };
 }
 
+/**
+ * 奖级映射（wire 数字/大写名 → 组件 tier key + 展示 label）：
+ * 组件按 tier key 渲染金色带/奖杯/描边，首奖须映射到 'first'，否则 1st 卡退回普通布局。
+ * 未知 tier 原样透传（组件按普通奖级卡渲染，label 直接展示原始值）。
+ */
+function toPrizeTier(raw: string | null): { tier: string; label: string } {
+  const norm = (raw ?? '').toLowerCase().trim();
+  switch (norm) {
+    case '1':
+    case 'first':
+      return { tier: 'first', label: '1st Prize' };
+    case '2':
+    case 'second':
+      return { tier: 'second', label: '2nd Prize' };
+    case '3':
+    case 'third':
+      return { tier: 'third', label: '3rd Prize' };
+    case '4':
+    case 'fourth':
+      return { tier: 'fourth', label: '4th Prize' };
+    case '5':
+    case 'fifth':
+      return { tier: 'fifth', label: '5th Prize' };
+    case '6':
+    case 'sixth':
+      return { tier: 'sixth', label: '6th Prize' };
+    case '7':
+    case 'seventh':
+      return { tier: 'seventh', label: '7th Prize' };
+    case '8':
+    case 'eighth':
+      return { tier: 'eighth', label: '8th Prize' };
+    case '9':
+    case 'ninth':
+      return { tier: 'ninth', label: '9th Prize' };
+    case 'consolation':
+      return { tier: 'consolation', label: 'Consolation prize' };
+    default:
+      return { tier: norm, label: raw ?? '' };
+  }
+}
+
 function groupPrizeEntries(entries: PrizeResponse[]): PrizeGroup[] {
   const groups = new Map<string, PrizeGroup>();
   for (const entry of entries) {
-    const current = groups.get(entry.prizeTier) ?? {
-      tier: entry.prizeTier,
-      label: entry.prizeTier === '1' ? '1st Prize' : `${entry.prizeTier}th Prize`,
+    const mapped = toPrizeTier(entry.prizeTier);
+    const current = groups.get(mapped.tier) ?? {
+      tier: mapped.tier,
+      label: mapped.label,
       amount: entry.amount,
       numbers: [],
       region: entry.location,
@@ -87,7 +132,7 @@ function groupPrizeEntries(entries: PrizeResponse[]): PrizeGroup[] {
     current.numbers.push(formatPrizeNumber(entry));
     if (!current.amount) current.amount = entry.amount;
     if (!current.region && entry.location) current.region = entry.location;
-    groups.set(entry.prizeTier, current);
+    groups.set(mapped.tier, current);
   }
   return [...groups.values()];
 }
@@ -199,7 +244,7 @@ export async function fetchTicketCheckApi(
       return {
         ticketNumber,
         matched: Boolean(hit),
-        prizeTier: hit?.prizeTier ?? null,
+        prizeTier: hit ? toPrizeTier(hit.prizeTier).label : null,
         prizeAmount: hit?.amount ?? null,
       };
     }),

@@ -7,7 +7,7 @@ import { TimeFilterPicker } from '@/src/components/TimeFilterPicker';
 import { LotteryCard } from '@/src/components/LotteryCard';
 import { PageNavBar } from '@/src/components/PageNavBar';
 import { LinearGradient } from '@/src/components/LinearGradient';
-import { ListSkeleton } from '@/src/components/Skeleton';
+import { LotteryCardSkeleton } from '@/src/components/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/EmptyState';
 import { useLotteries } from '@/src/hooks/useLotteries';
 import { useDraws } from '@/src/hooks/useDraws';
@@ -85,7 +85,18 @@ export default function DrawListScreen() {
   });
   const items = useMemo(() => (draws.data?.items ?? []).map(toResultSummary), [draws.data?.items]);
 
-  const openDetail = (id: string) => router.navigate({ pathname: '/draw-detail', params: { id, from: 'draw-list' } });
+  /** 跳转详情时带上 status/name/drawNo（详情页按真实状态出骨架，不猜不跳），保留 release 的 from 回退参数。 */
+  const openDetail = (item: ResultSummary) =>
+    router.navigate({
+      pathname: '/draw-detail',
+      params: {
+        id: item.id,
+        status: item.status,
+        name: item.lotteryName,
+        drawNo: item.drawNo,
+        from: 'draw-list',
+      },
+    });
 
   /** 网格单元（与首页同款：列内 flex 1 等分，行内 columnGap 8 卡距）。 */
   const renderGridCard = (item: ResultSummary) => {
@@ -95,7 +106,7 @@ export default function DrawListScreen() {
         <LotteryCard
           item={item}
           meta={metaByCode.get(item.lotteryCode)}
-          onPress={() => openDetail(item.id)}
+          onPress={() => openDetail(item)}
           statusLabelOverride={st.label}
           statusColorOverride={st.color}
         />
@@ -113,6 +124,7 @@ export default function DrawListScreen() {
 
       <ScrollView
         contentContainerStyle={styles.content}
+        scrollEnabled={!draws.isLoading}
         refreshControl={
           <RefreshControl
             refreshing={draws.isRefetching}
@@ -190,7 +202,18 @@ export default function DrawListScreen() {
         </LinearGradient>
 
         {draws.isLoading ? (
-          <ListSkeleton rows={4} />
+          <View style={styles.grid}>
+            {[0, 1, 2, 3].map((row) => (
+              <View key={row} style={styles.gridRow}>
+                <View style={styles.gridCol}>
+                  <LotteryCardSkeleton />
+                </View>
+                <View style={styles.gridCol}>
+                  <LotteryCardSkeleton />
+                </View>
+              </View>
+            ))}
+          </View>
         ) : draws.isError ? (
           <ErrorState
             title={t('error.resultsUnavailable')}

@@ -3,38 +3,40 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
 import { Colors, FontSize, Radius } from '@/src/theme';
-import { LANGUAGE_OPTIONS, type AppLanguage } from '@/src/lib/app-language';
-
-interface LanguageBubbleProps {
-  value: AppLanguage;
-  onSelect: (code: AppLanguage) => void;
-}
+import { useI18n } from '@/src/i18n';
 
 /**
- * 语言选择气泡卡片（设计 66:5083，挂在页头语言胶囊 66:4564 右缘正下方 9）。
- * 卡片 131×122 白底 r10, 投影 (-1,2) r1.4 #000@10%；
- * 3 行 119×34 间距 4, 行内边距 6/10, 内容 107×14：语言名 Inter 12/400 lh14 #000 + 右对勾 14×14；
+ * 语言选择气泡卡片（我方 UI，设计 66:5083，挂在页头语言胶囊 66:4564 右缘正下方 9）：
+ * 白底 r10 卡片 + 投影 (-1,2) r1.4 #000@10%；
+ * 行 119×34 间距 4，行内边距 6/10，内容「语言名 + 右对勾」两端对齐；
  * 选中行浅绿底 #E8F3EB r6 + 绿对勾（66:5093 #008365），未选对勾隐藏。
- * 由 PageHeader 在打开时渲染（与 LanguageBubbleBackdrop 成对, 蒙层先渲染）。
- * 屏幕坐标：顶 = 安全区 top + 54（页头行顶 12 + 半差 3 + 胶囊 30 + 间隙 9 + 胶囊偏移…取实测 54）, 右缘距屏 12（与胶囊同列）。
+ *
+ * 逻辑/数据源为 release 分支 i18n（4 语种 en/hi/ta/ml，行文案取 nativeLabel，持久化 +
+ * 切语言后数据失效由 useI18n 内部处理）；气泡开关状态也在 I18nContext（bubbleOpen），
+ * 由 PageHeader 胶囊 toggleBubble，选完 / 切 tab 收起。
+ * 屏幕坐标：顶 = 安全区 top + 54（页头行顶 12 + 胶囊 30 + 间隙 9 + 胶囊偏移…取实测 54），右缘距屏 12（与胶囊同列）。
  */
-export function LanguageBubble({ value, onSelect }: LanguageBubbleProps) {
+export function LanguageBubble() {
   const insets = useSafeAreaInsets();
+  const { language, options, setLanguage, closeBubble, t } = useI18n();
   return (
     <View style={[styles.bubble, styles.bubbleShadow, { top: Math.max(insets.top, 0) + 54 }]} pointerEvents="box-none">
-      {LANGUAGE_OPTIONS.map(({ code, label }, index) => {
-        const isSelected = code === value;
+      {options.map(({ value, label, nativeLabel }, index) => {
+        const isSelected = value === language;
         return (
           <Pressable
-            key={code}
+            key={value}
             accessibilityRole="button"
             accessibilityLabel={`Select ${label}`}
             accessibilityState={{ selected: isSelected }}
             style={[styles.row, index > 0 && styles.rowGap, isSelected && styles.rowSelected]}
-            onPress={() => onSelect(code)}
+            onPress={() => {
+              setLanguage(value);
+              closeBubble();
+            }}
           >
             <View style={styles.rowContent}>
-              <Text style={styles.label}>{label}</Text>
+              <Text style={styles.label}>{nativeLabel}</Text>
               {isSelected ? <Image source={Images.checkGreen} style={styles.check} resizeMode="contain" /> : null}
             </View>
           </Pressable>
@@ -69,7 +71,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     zIndex: 10,
   },
-  /* 卡片 131×122（66:5083: 内边距 6, 行距 4） */
+  /* 卡片（66:5083: 内边距 6, 行距 4；4 行时高度随行数自适应） */
   bubble: {
     position: 'absolute',
     right: 12,

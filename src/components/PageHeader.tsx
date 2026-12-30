@@ -1,17 +1,12 @@
-import { useState } from 'react';
-import { Platform, View, Text, Image, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Images } from '@/src/assets/images';
 import { Colors, FontSize, FontWeight } from '@/src/theme';
 import { UploadedDownArrow } from '@/src/components/UploadedArrows';
-import { Popup } from '@/src/components/Popup';
 import { useI18n } from '@/src/i18n';
 
 interface PageHeaderProps {
-  /** 语言文案（默认 English）。点击触发 onLanguagePress。 */
-  language?: string;
-  onLanguagePress?: () => void;
   /** 仅首页：页头后挂浅绿装饰 band（66:4265, 375×163, 含 8 号球与票券）。 */
   withBand?: boolean;
   /** 页头底部灰色横线（非首页 tab 页统一带；首页不带）。 */
@@ -23,81 +18,46 @@ interface PageHeaderProps {
 /**
  * 各 tab 顶部公共头（设计 13:1414 / 40:3451）：
  * logo 36×36（绿色 K 方块）+ 双行字标（"KERALA" 黑 "LOTTERY" 绿 / "Results" 绿 14/600）；
- * 右侧白色语言胶囊 r14.5 h30（地球 14 + English 12/600 + chevron 14）。
+ * 右侧白色语言胶囊 r14.5 h30（地球 14 + 语言名 12/600 + chevron 14），点击弹我方语言气泡
+ * （LanguageBubble，UI 保留我方卡片式；逻辑/字典走 release i18n，4 语种，气泡挂 (tabs)/_layout 根层）。
  */
-export function PageHeader({ language, onLanguagePress, withBand, withDivider, withHeaderShadow }: PageHeaderProps) {
+export function PageHeader({ withBand, withDivider, withHeaderShadow }: PageHeaderProps) {
   const insets = useSafeAreaInsets();
-  const { languageOption, options, setLanguage, t } = useI18n();
-  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
-  const displayLanguage = language ?? languageOption.nativeLabel;
-  const openLanguagePicker = () => {
-    if (onLanguagePress) onLanguagePress();
-    else setLanguagePickerOpen(true);
-  };
+  const { languageOption, toggleBubble, t } = useI18n();
+  const displayLanguage = languageOption.nativeLabel;
   return (
-    <>
-      <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
-        {withBand ? <Image source={Images.homeHeaderBand} style={styles.band} resizeMode="cover" /> : null}
-        <View style={[styles.row, withHeaderShadow && styles.headerShadow]}>
-          <View style={styles.brand}>
-            <Image source={Images.logo} style={styles.logo} resizeMode="cover" accessibilityElementsHidden />
-            <View style={styles.wordmark}>
-              <Image
-                source={Images.brandWordmark}
-                style={styles.wordmarkImg}
-                resizeMode="contain"
-                accessibilityElementsHidden
-              />
-              <Text style={styles.results}>{t('header.results')}</Text>
-            </View>
+    <View style={[styles.wrap, { marginTop: Math.max(insets.top, 0) }]} pointerEvents="box-none">
+      {withBand ? <Image source={Images.homeHeaderBand} style={styles.band} resizeMode="cover" /> : null}
+      <View style={styles.row}>
+        <View style={styles.brand}>
+          <Image source={Images.logo} style={styles.logo} resizeMode="cover" accessibilityElementsHidden />
+          <View style={styles.wordmark}>
+            <Image
+              source={Images.brandWordmark}
+              style={styles.wordmarkImg}
+              resizeMode="contain"
+              accessibilityElementsHidden
+            />
+            <Text style={styles.results}>{t('header.results')}</Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('language.current', { language: displayLanguage })}
-            style={styles.langPill}
-            onPress={openLanguagePicker}
-          >
-            <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
-            <Text style={styles.langText}>{displayLanguage}</Text>
-            <UploadedDownArrow style={styles.chevron} />
-          </Pressable>
         </View>
-        {withDivider ? <View style={styles.divider} /> : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('language.current', { language: displayLanguage })}
+          style={styles.langPill}
+          onPress={toggleBubble}
+        >
+          <Image source={Images.globe} style={styles.globe} resizeMode="contain" />
+          <Text style={styles.langText}>{displayLanguage}</Text>
+          <UploadedDownArrow style={styles.chevron} />
+        </Pressable>
       </View>
-      <Popup
-        visible={languagePickerOpen}
-        onClose={() => setLanguagePickerOpen(false)}
-        title={t('language.pickerTitle')}
-        maxHeight={320}
-        contentStyle={styles.languagePicker}
-      >
-        {(dismiss) => (
-          <View style={styles.languageOptions}>
-            {options.map((option) => {
-              const selected = option.value === languageOption.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  style={[styles.languageOption, selected && styles.languageOptionSelected]}
-                  onPress={() => {
-                    setLanguage(option.value);
-                    dismiss();
-                  }}
-                >
-                  <View style={styles.languageOptionText}>
-                    <Text style={styles.languageOptionNative}>{option.nativeLabel}</Text>
-                    <Text style={styles.languageOptionEnglish}>{option.label}</Text>
-                  </View>
-                  {selected ? <Text style={styles.languageOptionCheck}>✓</Text> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-      </Popup>
-    </>
+      {/* 行底设计阴影条（素材 40:4095 导出像素: 峰值 ~8.6% 高斯衰减, 顶部零阴影） */}
+      {withHeaderShadow ? (
+        <Image source={Images.headerShadowStrip} style={styles.headerShadowStrip} resizeMode="stretch" />
+      ) : null}
+      {withDivider ? <View style={styles.divider} /> : null}
+    </View>
   );
 }
 
@@ -126,18 +86,16 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   /* 页头投影（40:4266: DROP_SHADOW 0/1 r2 #000@10%；原生 shadow* / Web boxShadow） */
-  headerShadow: Platform.select({
-    web: {
-      boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
-    },
-    default: {
-      shadowColor: '#000000',
-      shadowOpacity: 0.1,
-      shadowOffset: { width: 0, height: 1 },
-      shadowRadius: 2,
-      elevation: 2,
-    },
-  }),
+  /* 页头投影（素材 40:4095 导出像素提取: 峰值 8.6% 高斯衰减、3pt 内归零；整宽贴行底, 顶部零阴影） */
+  headerShadowStrip: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    width: '100%',
+    height: 3,
+    zIndex: 1,
+  },
   brand: {
     flex: 1,
     flexDirection: 'row',
@@ -187,40 +145,5 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     marginLeft: 6,
-  },
-  languagePicker: {
-    paddingBottom: 8,
-  },
-  languageOptions: {
-    gap: 8,
-  },
-  languageOption: {
-    minHeight: 52,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.background,
-  },
-  languageOptionSelected: {
-    backgroundColor: Colors.surfaceTint,
-  },
-  languageOptionText: {
-    gap: 2,
-  },
-  languageOptionNative: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
-    color: Colors.text,
-  },
-  languageOptionEnglish: {
-    fontSize: FontSize.xs,
-    color: Colors.muted,
-  },
-  languageOptionCheck: {
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
-    color: Colors.primary,
   },
 });

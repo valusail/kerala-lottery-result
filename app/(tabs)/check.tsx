@@ -1,5 +1,15 @@
 import { useState, useEffect, useRef, type ComponentRef } from 'react';
-import { Platform, View, Text, TextInput, Pressable, Image, ScrollView, StyleSheet } from 'react-native';
+import {
+  Platform,
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  Image,
+  ScrollView,
+  StyleSheet,
+  type ViewStyle,
+} from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -33,6 +43,9 @@ type TicketCheckOutcome = {
 
 /** 绿色渐变 Select Draw 票卡（设计 13:1665, 151×62 r11, #087D51→#075B49 斜向；
  * 右侧撕票竖虚线（白 4,4 @30%）+ 上下两个 #D9D9D9 小圆；code 金/白圆片 26×26。 */
+/** 票卡宽/间距常量（snapToInterval 吸附口径），不导出——路由文件具名导出会被 Expo SSR loader 特殊处理 */
+const DRAW_CARD_WIDTH = 151;
+const DRAW_CARD_GAP = 10;
 function DrawCard({
   meta,
   dateLabel,
@@ -165,6 +178,8 @@ export default function CheckScreen() {
   const [checking, setChecking] = useState(false);
   const [outcome, setOutcome] = useState<TicketCheckOutcome | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  /** Select Draw 票卡横向轮播 ref（点选后滚到该卡左对齐 + 按卡宽吸附） */
+  const drawScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const { data: lotteries } = useLotteries();
   const ticketRecognition = useTicketRecognition();
@@ -283,14 +298,23 @@ export default function CheckScreen() {
 
   return (
     <View style={styles.screen}>
-      <PageHeader withDivider />
+      <PageHeader withDivider withHeaderShadow />
       <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {outcome ? (
           <TicketCheckOutcomeView
             outcome={outcome}
             onAnother={checkAnotherTicket}
             onViewDetail={() =>
-              router.navigate({ pathname: '/draw-detail', params: { id: outcome.target.id, from: 'check' } })
+              router.navigate({
+                pathname: '/draw-detail',
+                params: {
+                  id: outcome.target.id,
+                  status: outcome.target.status,
+                  name: outcome.target.lotteryName,
+                  drawNo: outcome.target.drawNo,
+                  from: 'check',
+                },
+              })
             }
             onHome={() => {
               setOutcome(null);
@@ -381,24 +405,58 @@ export default function CheckScreen() {
                 </Pressable>
               </View>
 
-              {/* OR 分割线（13:1633: 两侧 hairline 灰线 + 中间 OR 12/400 灰） */}
+              {/* OR 分割线（13:1632/13:1631：两侧 1px 渐变线 #5E6662 靠 OR 实色、外侧渐隐至透明，左右对称） */}
               <View style={styles.orDivider}>
-                <View style={styles.orLine} />
+                <LinearGradient
+                  colors={[`${Colors.muted}00`, Colors.muted]}
+                  start={[0, 0.5]}
+                  end={[1, 0.5]}
+                  style={styles.orLine}
+                />
                 <Text style={styles.orText}>{t('common.or')}</Text>
-                <View style={styles.orLine} />
+                <LinearGradient
+                  colors={[Colors.muted, `${Colors.muted}00`]}
+                  start={[0, 0.5]}
+                  end={[1, 0.5]}
+                  style={styles.orLine}
+                />
               </View>
 
-              {/* Select Draw：绿色渐变票卡横向滚动（13:1723, 卡 151×62 间距 ~10） */}
+              {/* Select Draw：票卡横向滑动吸附（非循环、无自动播放）；点选即高亮并自动滚到最左侧
+                  （13:1723, 卡 151×62 间距 10，吸附间隔 = 卡宽 + 间距） */}
               <Text style={styles.label}>{t('search.selectDraw')}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.drawRow}>
-                {(lotteries ?? []).map((meta) => (
-                  <DrawCard
+              <ScrollView
+                ref={drawScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.drawRow}
+                // Web：RNW 0.21 的 ScrollView 不透传 snapToInterval，且 StyleSheet.create 会剥掉
+                // scrollSnapType 这类非 RN 属性；改走内联对象（RNW 会原样落到 CSS），容器按卡宽吸附。
+                style={Platform.OS === 'web' ? ({ scrollSnapType: 'x mandatory' } as unknown as ViewStyle) : undefined}
+                snapToInterval={DRAW_CARD_WIDTH + DRAW_CARD_GAP}
+              >
+                {(lotteries ?? []).map((meta, index) => (
+                  <View
                     key={meta.code}
-                    meta={meta}
-                    dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : t('common.selectDate')}
-                    selected={selectedLotteryCode === meta.code}
-                    onPress={() => setSelectedLotteryCode(selectedLotteryCode === meta.code ? null : meta.code)}
-                  />
+                    style={[
+                      styles.drawItem,
+                      // 末卡不加 marginRight，避免滚动到末尾多出一截空隙（间距只存在于卡与卡之间）
+                      index < (lotteries ?? []).length - 1 && { marginRight: DRAW_CARD_GAP },
+                      Platform.OS === 'web' && ({ scrollSnapAlign: 'start' } as unknown as ViewStyle),
+                    ]}
+                  >
+                    <DrawCard
+                      meta={meta}
+                      dateLabel={drawDate ? formatDateDDMMYYYY(drawDate) : t('common.selectDate')}
+                      selected={selectedLotteryCode === meta.code}
+                      onPress={() => {
+                        setSelectedLotteryCode(selectedLotteryCode === meta.code ? null : meta.code);
+                        // 点选/取消都把该卡滚到视图最左侧（该卡左对齐视口），与参考轮播一致
+                        const target = index * (DRAW_CARD_WIDTH + DRAW_CARD_GAP);
+                        drawScrollRef.current?.scrollTo({ x: target, animated: true });
+                      }}
+                    />
+                  </View>
                 ))}
               </ScrollView>
             </View>
@@ -579,16 +637,14 @@ const styles = StyleSheet.create({
   orLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.borderSoft,
   },
   orText: {
     fontSize: FontSize.sm,
     color: Colors.muted,
   },
-  drawRow: {
-    gap: 10,
-    paddingRight: Space.x4,
-  },
+  /* 票卡间距 10（= snapToInterval 计算口径 DRAW_CARD_GAP）；间距只加在非末卡，末卡不留右空隙 */
+  drawRow: {},
+  drawItem: {},
   /* Select Draw 票卡（13:1665: 151×62 r11, 绿渐变 / 灰 #C7D1D1） */
   drawCard: {
     width: 151,
