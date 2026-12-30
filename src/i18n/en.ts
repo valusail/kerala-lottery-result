@@ -144,6 +144,8 @@ export const en = {
     'This prototype uses sample Kerala State Lottery results for information only. It is not affiliated with, endorsed by, or operated by the Kerala State Lotteries Department. It does not sell tickets and it does not predict results. Always verify a winning ticket with the official gazette before claiming a prize.',
   'date.previousMonth': 'Previous month',
   'date.nextMonth': 'Next month',
+  'date.onOrAfter': 'Please pick a date on or after {date}.',
+  'date.onOrBefore': 'Please pick a date on or before {date}.',
   'date.clear': 'Clear',
   'date.weekday1': 'Monday',
   'date.weekday2': 'Tuesday',
